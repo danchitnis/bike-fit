@@ -1,0 +1,645 @@
+---
+import Profile from "../Profile.astro";
+import Player from "../Player.astro";
+import "@fontsource-variable/inter/index.css";
+import "../style.css";
+import { dropBar, dropGrip } from "../drop-bar";
+import {
+  scenarios,
+  concerns,
+  keys,
+  names,
+  defaults,
+  lengths,
+  ranges,
+} from "../fit";
+const icons: Record<string, string> = {
+  sim: "M3 4h18v13H3z M8 21h8M12 17v4 M10 8l5 3-5 3z",
+  camera: "M3 6h12v12H3z M15 10l6-4v12l-6-4",
+  history: "M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2",
+  book: "M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14",
+  shield: "M12 2l8 3v7q0 6-8 10-8-4-8-10V5z M8 11l3 3 5-5",
+  layers: "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
+  down: "M6 9l6 6 6-6",
+  sliders:
+    "M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11 M8 4h4v4H8z M14 10h4v4h-4zM6 16h4v4H6z",
+  reset: "M3 11a9 9 0 1 1 2 7M3 5v6h6",
+  arrow: "M4 12h16m-7-7 7 7-7 7",
+  pause: "M7 5h3v14H7z M14 5h3v14h-3z",
+  play: "M6 4l13 8-13 8z",
+  step: "M5 5l10 7-10 7zM18 5v14",
+  expand: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
+  activity: "M2 12h5l4-9 4 18 3-9h4",
+  eye: "M2 12Q12 -3 22 12Q12 27 2 12M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  settings: "M12 3v18M3 12h18",
+};
+const refs = [
+  [
+    "Dynamic saddle height",
+    "Bini & Priego-Quesada · Systematic review",
+    "Dynamic knee measurements have stronger support than static fitting formulas. Injury prevention and exact trial increments are uncertain.",
+    34706617,
+  ],
+  [
+    "Knee flexion reference",
+    "Static and dynamic methods",
+    "30–40° is a published reference at maximum extension during pedalling. Zero means a straight knee. The pedal may pass its lowest point at a different time.",
+    32022807,
+  ],
+  [
+    "Position and performance",
+    "Cycling position optimisation · Systematic review",
+    "Setback and cockpit changes can affect posture. There are no universal performance targets for these adjustments.",
+    39285616,
+  ],
+  [
+    "Stem reach",
+    "Upper body posture in recreational cyclists",
+    "Shortening reach reduced forward lean in a small study. Comfort experiments depend on your feedback.",
+    31718522,
+  ],
+  [
+    "Tracking uncertainty",
+    "Markerless cycling assessment",
+    "Joint tracking can be biased, especially when occluded. The methods studied differ from this tracker. Repeatability does not establish accuracy.",
+    36975046,
+  ],
+  [
+    "Crank length",
+    "Minor crank adjustments and cycling kinematics",
+    "Shorter cranks reduced peak knee and hip flexion in a small study. No universal optimal crank length was established.",
+    40464620,
+  ],
+  [
+    "Hand position during capture",
+    "Cycling kinematics · Measurement consensus",
+    "Record the hand position along with the other posture measurements. We use brake hoods on drop bars and the outer grips on flat bars for consistent comparisons. These are reference positions, not a universal ideal.",
+    39304615,
+  ],
+  [
+    "Flexibility and handlebar drop",
+    "Cyclists’ self-selected positions",
+    "Hamstring flexibility was associated with chosen handlebar drop. This study does not give an individual target. Our trials use the rider’s reported ability to sustain a position.",
+    35782160,
+  ],
+  [
+    "Race posture",
+    "Aerodynamics and power output",
+    "Lower positions can trade aerodynamic drag against sustainable power. A camera angle alone cannot predict speed.",
+    24726654,
+  ],
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" /><meta
+      name="viewport"
+      content="width=device-width,initial-scale=1"
+    />
+    {
+      import.meta.env.PROD && (
+        <meta
+          http-equiv="Content-Security-Policy"
+          content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self' blob:; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+        />
+      )
+    }
+    <script is:inline src="/theme.js"></script>
+    <title>Bike Fit</title>
+  </head>
+  <body>
+    <svg style="display:none"
+      >{
+        Object.entries(icons).map(([id, d]) => (
+          <symbol id={id} viewBox="0 0 24 24">
+            <path d={d} />
+          </symbol>
+        ))
+      }</svg
+    >
+    <header>
+      <div class="wrap">
+        <div class="app-name">Bike Fit</div>
+        <nav>
+          {
+            ["Simulator", "Live fit", "History", "Research"].map((x, i) => (
+              <button data-tab={i} aria-pressed={i === 0}>
+                <svg>
+                  <use href={"#" + ["sim", "camera", "history", "book"][i]} />
+                </svg>
+                {x}
+              </button>
+            ))
+          }
+        </nav>
+        <div class="preferences">
+          <span class="private" title="On-device only"
+            ><svg><use href="#shield"></use></svg><span>On-device only</span
+            ></span
+          >
+          <label class="appearance" title="Appearance">
+            <svg viewBox="0 0 24 24"
+              ><circle cx="12" cy="12" r="9"></circle><path
+                d="M12 3a9 9 0 0 0 0 18Z"
+                fill="currentColor"></path></svg
+            >
+            <select id="theme" aria-label="Theme">
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+            <svg><use href="#down"></use></svg>
+          </label>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="studio">
+        <div class="heading">
+          <div>
+            <h1 id="title">Fit simulator</h1><p id="intro">
+              Explore how bike adjustments affect your riding position.
+            </p>
+          </div>
+          <button id="latest" class="primary" hidden>View last analysis</button>
+          <label class="scenario sim"
+            ><svg><use href="#layers"></use></svg><select
+              aria-label="Scenario"
+              id="scenario"
+              >{
+                scenarios.map((s, i) => <option value={i}>{s.name}</option>)
+              }</select
+            ><svg><use href="#down"></use></svg></label
+          >
+        </div>
+        <div class="layout">
+          <div class="left">
+            <Player
+              ><div slot="cue" id="cue" hidden>
+                <div id="signal" aria-live="polite"></div>
+                <div id="clock"></div>
+                <div id="cue-help"></div>
+              </div>
+              <Fragment slot="feed"
+                ><video id="feed" class="live" muted playsinline hidden></video>
+                <canvas id="processed" hidden></canvas>
+                <canvas id="tracking" class="live" hidden></canvas>
+                <div id="guide" hidden class="live">
+                  <svg><use href="#camera"></use></svg><h2>
+                    Start before you get on
+                  </h2><p>
+                    Set the camera level at saddle height, facing your side.
+                    Start the camera, then mount and pedal. Dismount when the
+                    screen turns green. Your analysis opens automatically.
+                  </p><div id="live-bars"></div>
+                  <small id="lens-help"
+                    >Use the full frame, right to the edges. Keep your near
+                    shoulder, wrist, hip, knee and ankle visible. Your head and
+                    wheels can be outside the shot.</small
+                  >
+                  <div class="start-options">
+                    <button id="start" class="primary">Start camera</button
+                    ><button id="check-lens">Check lens</button>
+                  </div>
+                </div>
+              </Fragment><div class="live bottom" hidden>
+                <div id="optics" hidden>
+                  <strong>Check straight edges</strong>
+                  <p>
+                    Use a door frame or straight tube. Increase correction only
+                    if it bows out. Leave zoom at 1× for the widest view.
+                  </p>
+                  <label
+                    >Correction <input
+                      id="strength"
+                      type="range"
+                      min="0"
+                      max="1.6"
+                      step=".05"
+                      value="0"
+                    /><output for="strength">0.00</output></label
+                  >
+                  <label
+                    >Zoom <input
+                      id="zoom"
+                      type="range"
+                      min="1"
+                      max="1.75"
+                      step=".05"
+                      value="1"
+                    /><output for="zoom">1.00×</output></label
+                  >
+                  <div>
+                    <button id="original">Show original</button><button
+                      class="primary"
+                      id="optical-apply">Use view & ride</button
+                    >
+                  </div>
+                </div>
+                <div class="row">
+                  <b id="duration">5 s to settle in</b><span id="cycles"
+                    >Then 30 s of riding</span
+                  >
+                </div>
+                <progress id="progress" max="30000" value="0"></progress>
+                <p id="status" role="status">
+                  Camera off. Video stays on this device.
+                </p>
+                <div id="ride-actions">
+                  <select
+                    id="camera-source"
+                    aria-label="Camera source"
+                    title="Changing the camera restarts measurement"
+                    hidden></select>
+                  <button id="switch">Flip camera</button>
+                  <button id="stop">Stop camera</button>
+                  <button id="finish" class="primary" hidden
+                    >Finish & view analysis</button
+                  >
+                </div>
+              </div>
+            </Player>
+          </div>
+          <div class="right">
+            <article id="setup">
+              <div class="row">
+                <h2><svg><use href="#sliders"></use></svg>Bike setup</h2><button
+                  id="restore"><svg><use href="#reset"></use></svg>Reset</button
+                >
+              </div>
+              <div id="sim-bars">
+                <div id="bars">
+                  <div role="group" aria-label="Handlebar type">
+                    <button data-bars="drop" aria-pressed="true">
+                      <svg viewBox="0 0 104 58" aria-hidden="true">
+                        <path
+                          d="M12 19Q19 14 30 14H74Q85 14 92 19M12 19C3 38 6 50 21 50H30M92 19C101 38 98 50 83 50H74"
+                        ></path>
+                        <path
+                          d="M13 22L22 39M91 22L82 39"
+                          style="stroke-width:4"></path>
+                        <path class="grips" d="M12 21L16 6M92 21L88 6"></path>
+                      </svg>Drop bars
+                    </button>
+                    <button data-bars="flat" aria-pressed="false">
+                      <svg viewBox="0 0 100 46" aria-hidden="true">
+                        <path
+                          d="M50 40V14 M6 21L33 14H67L94 21M26 16L13 6M74 16L87 6"
+                        ></path>
+                        <path class="grips" d="M6 21L23 17M77 17L94 21"></path>
+                      </svg>Flat bars
+                    </button>
+                  </div>
+                  <div class="grip-guide">
+                    <svg
+                      id="hood-view"
+                      role="img"
+                      aria-label="Side view of a palm supported by the brake hood with fingers around the front"
+                      viewBox="-136 -98 283 318"
+                      fill="none"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path
+                        d="M-131 64H-28"
+                        stroke="currentColor"
+                        stroke-width="27"></path>
+                      <path
+                        d={dropBar.tape}
+                        stroke="currentColor"
+                        stroke-width="32"></path>
+                      <path d={dropBar.lever} fill="currentColor"></path>
+                      <path d={dropBar.hood} fill="currentColor"></path>
+                      <circle
+                        cx={dropBar.clamp.x}
+                        cy={dropBar.clamp.y}
+                        r="19"
+                        fill="currentColor"></circle>
+                      <path d="M-113 -56L-68 -98L11 -24L-24 5Z" fill="#ebb18d"
+                      ></path>
+                      <path d={dropBar.glove} fill="#047cb9"></path>
+                      <path d={dropBar.cuff} fill="#172233"></path>
+                      <path d={dropBar.panel} fill="#34bafb"></path>
+                      {
+                        dropBar.fingers.map((d) => (
+                          <path
+                            d={d}
+                            fill="#ebb18d"
+                            stroke="#b76d53"
+                            stroke-width="2"
+                          />
+                        ))
+                      }
+                    </svg>
+                    <p id="grip" aria-live="polite">{dropGrip}</p>
+                  </div>
+                </div>
+              </div>
+              {
+                keys.map((key, i) => (
+                  <div class="setting">
+                    <div class="row">
+                      <label for={key}>{names[key]}</label>
+                      {key !== "crank" ? (
+                        <label class="value">
+                          <input
+                            type="number"
+                            aria-label={names[key] + " in mm"}
+                            id={"n" + key}
+                            value={defaults[key]}
+                          />
+                          mm
+                        </label>
+                      ) : (
+                        <span class="unit">mm</span>
+                      )}
+                    </div>
+                    {key !== "crank" ? (
+                      <input
+                        id={key}
+                        type="range"
+                        min={ranges[key][0]}
+                        max={ranges[key][1]}
+                        value={defaults[key]}
+                      />
+                    ) : (
+                      <div class="lengths" id="crank">
+                        {lengths.map((x) => (
+                          <button aria-pressed={x === 170}>{x}</button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))
+              }
+              <details id="options">
+                <summary>Rider &amp; equipment</summary>
+                <div class="sim">
+                  {
+                    [
+                      ["size", "Body scale (%)", 90, 110, 100],
+                      ["rpm", "Cadence (rpm)", 45, 120, 80],
+                      ["lean", "Torso tilt offset (°)", -12, 12, 0],
+                      ["noise", "Tracking noise (mm)", 0, 35, 0],
+                    ].map(([id, label, min, max, value]) => (
+                      <label class="row">
+                        {label}
+                        <input
+                          type="number"
+                          id={id}
+                          min={min}
+                          max={max}
+                          value={value}
+                        />
+                      </label>
+                    ))
+                  }
+                </div>
+                <Profile />
+                <p>Available adjustments</p>{
+                  keys.map((k) => (
+                    <label>
+                      <input type="checkbox" id={"allow" + k} checked />
+                      {names[k]}
+                    </label>
+                  ))
+                }
+                <label
+                  >Crank options in mm<input
+                    id="available"
+                    value={lengths.join(", ")}
+                  /></label
+                >
+                <label
+                  >Equipment markings<input
+                    id="markings"
+                    placeholder="e.g. Seat D, stem 4"
+                  /></label
+                >
+                <p class="sim">
+                  Simplified geometry in mm relative to the crank. Saddle height
+                  is vertical hip height. Fore-aft shifts the hip relative to a
+                  150 mm setback. The flat grip is modelled 60 mm closer and 42
+                  mm lower than the hood. Actual bars vary.
+                </p>
+              </details>
+              <label class="feedback"
+                >Rider feedback<select id="issue"
+                  >{
+                    concerns.map((x, i) => <option value={i}>{x}</option>)
+                  }</select
+                ></label
+              >
+              <button class="primary" id="analyse"
+                >Analyse fit <svg><use href="#arrow"></use></svg></button
+              >
+            </article>
+          </div>
+        </div>
+        <section
+          id="result"
+          hidden
+          tabindex="-1"
+          aria-labelledby="recommendation"
+        >
+          <div class="heading">
+            <h1>Fit analysis</h1><button id="return">Back to simulator</button>
+          </div>
+          <div id="ride-summary" hidden>
+            <div><b id="ride-duration"></b><p id="ride-knee"></p></div>
+            <div class="ride-options">
+              <button
+                id="replay-toggle"
+                hidden
+                aria-expanded="false"
+                aria-controls="replay">Replay pose</button
+              >
+              <button id="save-ride">Save ride on device</button>
+            </div>
+            <small id="replay-note"></small>
+          </div>
+          <section id="replay" hidden aria-label="Pose replay">
+            <Player replay />
+            <button id="replay-close">Back to analysis</button>
+          </section>
+          <details id="fit-parts" hidden open>
+            <summary>Your fit plan</summary><Profile prefix="plan-" /><p
+              id="first-step"
+              aria-live="polite"
+            >
+            </p>
+            <div id="parts">
+              {
+                keys.map((k) => (
+                  <button data-part={k}>
+                    <>
+                      <b>{names[k]}</b>
+                      <>
+                        <span id={"measure-" + k} />
+                        <em id={"action-" + k} />
+                      </>
+                    </>
+                  </button>
+                ))
+              }
+            </div>
+            <div id="part-options" hidden>
+              <p id="part-comparison" hidden></p><p id="part-guide"></p>
+              <div id="goals"></div>
+              <form id="crank-trial" hidden>
+                <label
+                  >Current crank (mm)<input
+                    id="trial-current"
+                    required
+                    type="number"
+                    min="80"
+                    max="250"
+                    step="0.1"
+                  /></label
+                >
+                <label
+                  >Available lengths (mm)<input
+                    id="trial-options"
+                    required
+                    placeholder="165, 170, 175"
+                  /></label
+                >
+                <button>Preview change</button>
+              </form>
+            </div>
+          </details>
+          <article class="review">
+            <div id="knee-report" hidden>
+              <h3>Knee flexion at maximum extension</h3>
+              <div id="knee-value"></div>
+              <div id="knee-scale" aria-hidden="true">
+                <div class="knee-band"></div>
+                <span class="knee-start">30°</span><span class="knee-end"
+                  >40°</span
+                >
+                <i id="knee-marker"></i>
+              </div>
+              <div class="knee-legend">
+                <span>Published reference 30–40°</span>
+              </div>
+              <p id="knee-previous"></p>
+            </div>
+            <div class="comparison" id="bike-report">
+              <div class="stage">
+                <canvas id="diagram" role="img"></canvas>
+                <span id="delta" hidden></span>
+              </div>
+              <div class="compare-controls">
+                <div id="positions">
+                  <button id="before">Current</button><button id="after"
+                    >Proposed</button
+                  >
+                </div>
+                <span id="diagram-note"></span>
+              </div>
+            </div>
+            <div class="instruction">
+              <span id="kind"></span>
+              <h2 id="recommendation"></h2>
+              <div id="adjustment">
+                <div><small>Current</small><strong id="from"></strong></div>
+                <svg><use href="#arrow"></use></svg><div>
+                  <small>Proposed</small><strong id="to"></strong>
+                </div>
+              </div>
+              <p id="hint"></p>
+              <button class="primary" id="trial"></button>
+            </div>
+          </article>
+          <article id="ride-insights" hidden>
+            <h3>Riding position</h3>
+            <div class="ride-values">
+              <div>Knee flexion<strong id="flexion-range"></strong></div>
+              <div>Minimum hip angle<strong id="hip-value"></strong></div>
+              <div>Torso angle<strong id="torso-value"></strong></div>
+              <div>Shoulder angle<strong id="shoulder-value"></strong></div>
+              <div>Elbow flexion<strong id="elbow-value"></strong></div>
+              <div>Ankle angle<strong id="ankle-value"></strong></div>
+              <div>
+                Vertical hip travel<strong id="travel-value"></strong><small
+                  >of thigh length</small
+                >
+              </div>
+            </div>
+            <p id="posture-note"></p>
+          </article>
+          <article class="explanation">
+            <h3 id="reason-heading">Why this adjustment?</h3>
+            <p id="reason"></p>
+            <div id="sources"></div>
+            <details id="numbers">
+              <summary>Measurements and session details</summary><div
+                id="measurements"
+              >
+              </div>
+            </details>
+          </article>
+        </section>
+      </section>
+      <section id="past" hidden>
+        <div class="heading">
+          <h1>Fit history</h1><button id="export">Export JSON</button>
+        </div><p>
+          Saving or exporting includes tracked joints for pose replay. Camera
+          images and audio are never saved.
+        </p><div id="records"></div><button id="save">Save on device</button>
+        <button id="clear">Clear history</button>
+      </section>
+      <section id="research" hidden>
+        <div class="heading"><h1>Research</h1></div><p>
+          For seated, side-view riding. Trial steps of 5 mm are conservative
+          defaults. Stop if symptoms worsen and seek professional advice for
+          persistent pain.
+        </p>
+        <article>
+          <h2>How the ride is averaged</h2><p>
+            We exclude the first 5 seconds of complete pedal turns and collect
+            at least 30 seconds of accepted motion. Each turn counts once. We
+            discard the highest and lowest 10% of each measurement before
+            averaging. Pauses and poor tracking do not count. The camera can
+            still have a consistent bias.
+          </p>
+          <p>
+            On 427 comparable annotated frames, median absolute knee error was
+            9.4° and the 90th percentile was 19°. We use a 20° guard around the
+            saddle reference for live advice. This is a precaution, not a
+            validated confidence interval.
+          </p>
+          <a
+            href="https://zenodo.org/records/20800829"
+            rel="noreferrer"
+            target="_blank"
+            >Vella &amp; Guillaumier · Cycling Pose Estimation Dataset ↗</a
+          >
+        </article>
+        {
+          refs.map(([name, by, desc, id], i) => (
+            <article id={"ref" + i}>
+              <>
+                <h2>{name}</h2>
+                <p>{desc}</p>
+                <a
+                  href={"https://pubmed.ncbi.nlm.nih.gov/" + id + "/"}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {by} ↗
+                </a>
+              </>
+            </article>
+          ))
+        }
+      </section>
+    </main>
+    <script>
+      import "../app";
+    </script>
+  </body>
+</html>

@@ -1,0 +1,124 @@
+---
+interface Props {
+  replay?: boolean;
+}
+const { replay = false } = Astro.props;
+const id = (sim: string, recorded = sim) =>
+  replay ? "replay-" + recorded : sim;
+const fields = ["knee", "hip", "torso", "rpm", "elbow", "shoulder"];
+---
+
+<article id={id("viewer")} class="player">
+  <slot name="cue" />
+  <div class="stage">
+    <canvas
+      id={id("bike", "pose")}
+      class={replay ? "" : "sim"}
+      role="img"
+      aria-label={replay
+        ? "Tracked joints on the camera-facing side"
+        : "Animated rider with joint angles"}></canvas>
+    <slot name="feed" />
+    <span class="badge"
+      ><i></i><span id={id("mode")}>{replay ? "Replay" : "Simulation"}</span
+      ></span
+    >
+    <div class="tools">
+      {
+        !replay && (
+          <button
+            class="live"
+            hidden
+            id="toggle"
+            aria-label="Show landmarks"
+            aria-pressed="true"
+          >
+            <svg>
+              <use href="#eye" />
+            </svg>
+          </button>
+        )
+      }
+      <button id={id("full")} aria-label="Expand view"
+        ><svg><use href="#expand"></use></svg></button
+      >
+    </div>
+  </div>
+  <div class={replay ? "" : "sim"}>
+    <div class="transport">
+      <button class="back-step" id={id("prev")} aria-label="Previous frame"
+        ><svg><use href="#step"></use></svg></button
+      >
+      <button class="motion" id={id("motion", "play")} aria-label="Pause"
+        ><svg><use href="#pause"></use></svg><span>Pause</span></button
+      >
+      <button id={id("next")} aria-label="Next frame"
+        ><svg><use href="#step"></use></svg></button
+      >
+      <input
+        id={id("phase", "time")}
+        aria-label={replay ? "Pose timeline" : "Crank angle"}
+        type="range"
+        min="0"
+        max="360"
+        step="1"
+        value={replay ? 0 : 70}
+      />
+      <output id={id("deg", "clock")}>{replay ? "" : "70°"}</output>
+      <select id={id("speed", "rate")} aria-label="Playback speed"
+        >{
+          [0.1, 0.25, 0.5, 1].map((n) => (
+            <option selected={n === (replay ? 1 : 0.25)} value={n}>
+              {n}×
+            </option>
+          ))
+        }</select
+      >
+    </div>
+    <div class="layers">
+      <label
+        ><input
+          type="checkbox"
+          checked
+          id={replay ? "avatar" : "sim-avatar"}
+        />Cyclist avatar</label
+      >
+      <label
+        ><input
+          type="checkbox"
+          checked
+          id={replay ? "landmarks" : "sim-landmarks"}
+        />Joint overlay</label
+      >
+    </div>
+  </div>
+  <slot />
+</article>
+<article class="metrics" id={id("metrics")}>
+  <h2><svg><use href="#activity"></use></svg>Live metrics</h2>
+  <div class="readouts">
+    {
+      [
+        "Knee flexion",
+        "Hip angle",
+        "Torso angle",
+        "Cadence",
+        "Elbow flexion",
+        "Shoulder angle",
+      ].map((label, i) => (
+        <div>
+          <>
+            <span>{label}</span>
+            <strong id={id("v" + i, fields[i])}>—</strong>
+            <canvas
+              id={id("plot" + i)}
+              width="240"
+              height="46"
+              aria-hidden="true"
+            />
+          </>
+        </div>
+      ))
+    }
+  </div>
+</article>

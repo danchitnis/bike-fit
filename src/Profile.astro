@@ -1,0 +1,25 @@
+---
+import { styles, mobility } from "./profile";
+const { prefix = "" } = Astro.props;
+---
+
+<div class="profile">
+  <label
+    >Riding goal<select id={prefix + "style"}
+      >{
+        Object.entries(styles).map(([key, text]) => (
+          <option value={key}>{text}</option>
+        ))
+      }</select
+    ></label
+  >
+  <label
+    >Flexibility on the bike<select id={prefix + "mobility"}
+      >{
+        Object.entries(mobility).map(([key, text]) => (
+          <option value={key}>{text}</option>
+        ))
+      }</select
+    ></label
+  >
+</div>
