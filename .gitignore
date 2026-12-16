@@ -8,3 +8,13 @@ playwright-report/
 public/wasm/
 
 /.local/
+
+/training/data/
+/training/artifacts/
+__pycache__/
+/training/fixtures/
+/training/.*-publish-*.lock
+/training/offline-input/
+/training/offline-models/
+/training/offline-final/
+/public/models/offline.onnx

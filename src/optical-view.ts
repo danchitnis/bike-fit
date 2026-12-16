@@ -30,6 +30,7 @@ export class OpticalView {
       height,
     };
     this.mapping = undefined;
+    this.pixels?.data.fill(0);
     this.pixels = undefined;
     this.target.width = width;
     this.target.height = height;
@@ -56,8 +57,14 @@ export class OpticalView {
       this.pixels ??= this.output.createImageData(width, height);
       this.input.drawImage(video, 0, 0, this.width, this.height);
       const src = this.input.getImageData(0, 0, this.width, this.height);
-      this.mapping.apply(src.data, this.pixels.data);
-      this.output.putImageData(this.pixels, 0, 0);
+      try {
+        this.mapping.apply(src.data, this.pixels.data);
+        this.output.putImageData(this.pixels, 0, 0);
+      } finally {
+        src.data.fill(0);
+        this.pixels.data.fill(0);
+        this.input.clearRect(0, 0, this.width, this.height);
+      }
     }
     return this.target;
   }

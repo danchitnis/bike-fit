@@ -1644,3 +1644,185 @@ body:has(#viewer.recording) {
     flex-wrap: wrap;
   }
 }
+
+.enhancement {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 14px;
+  padding: 14px 18px;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+}
+.enhancement label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#enhance {
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.enhancement small {
+  color: var(--muted);
+  line-height: 1.5;
+}
+#enhance-status {
+  color: var(--muted);
+  font-weight: 550;
+}
+#enhance-progress {
+  flex: 1 1 130px;
+  width: auto;
+  min-width: 90px;
+  accent-color: var(--accent);
+}
+#version {
+  display: flex;
+  gap: 5px;
+}
+#version [aria-pressed="true"] {
+  background: #38bdf8;
+  color: #052a43;
+  border-color: transparent;
+}
+
+#enhance-note {
+  flex-basis: 100%;
+}
+.board-tools {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+#optics .board-tools a {
+  color: #83d9ff;
+}
+#optics #scan-board {
+  color: var(--ink);
+}
+#optics #scan-status {
+  margin: 10px 0 14px;
+  color: #a2e3ff;
+}
+#viewer[data-state="preview"] .bottom {
+  max-height: 60dvh;
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #viewer[data-state="preview"] .bottom {
+    max-height: 100dvh;
+  }
+}
+#camera-panel {
+  max-width: 620px;
+  margin: auto;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.camera-title,
+.camera-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+.camera-title strong {
+  font-size: 17px;
+}
+#camera-format {
+  font-variant-numeric: tabular-nums;
+  color: #8dddff;
+}
+#camera-fields {
+  padding: 0;
+  border: 0;
+  margin: 10px 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+#camera-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+#camera-fields select {
+  color: var(--ink);
+  width: 100%;
+  padding: 7px;
+}
+#camera-fields input {
+  min-width: 0;
+  accent-color: #7dd3fc;
+}
+#camera-panel p {
+  margin: 6px 0;
+  color: #c6dbea;
+}
+#camera-panel details {
+  padding: 0;
+  margin: 10px 0;
+  background: none;
+  border: 0;
+}
+#camera-panel summary {
+  color: #90deff;
+}
+.camera-actions button {
+  margin: 0;
+  padding: 9px;
+  flex: auto;
+}
+.camera-actions button:not(.primary) {
+  color: var(--ink);
+}
+#ride-actions #camera-edit {
+  padding: 10px;
+}
+#viewer.recording #ride-actions {
+  gap: 8px;
+}
+@media (max-width: 440px) {
+  #ride-actions button {
+    padding: 10px;
+    font-size: 13px;
+  }
+}
+#camera-fields label:has(input) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+}
+#camera-fields input[type="range"] {
+  grid-row: 2;
+  grid-column: 1/-1;
+  background: linear-gradient(#7796ad, #7796ad) center/100% 4px no-repeat;
+  width: 100%;
+  margin: 0;
+  height: 32px;
+}
+#camera-fields output {
+  color: #90deff;
+}
+#camera-panel .camera-actions button {
+  font-size: 14px;
+  margin: 0;
+  padding: 9px 7px;
+}
+#viewer[data-state="preview"]:has(#camera-panel:not([hidden])) .bottom {
+  max-height: 66dvh;
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #viewer[data-state="preview"]:has(#camera-panel:not([hidden])) .bottom {
+    max-height: 100dvh;
+  }
+}

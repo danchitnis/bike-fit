@@ -21,6 +21,12 @@ Open the localhost URL Astro prints. For a phone, run `npm run build` and serve 
 4. Dismount when the screen turns green. Analysis opens automatically. Try one adjustment at a time.
 5. Choose **Save ride on device** before leaving. Reopen it in **History** to replay your tracked joints.
 
+**Enhanced analysis** is optional. Enable it before capture for a second, local pass on recent turns. Live results open immediately. Temporary rider images stay in RAM and are discarded as they are processed or on cancellation. Saved rides contain measurements and joint replay only. [Model setup and benchmarks](training/README.md#integrated-live-fit-benchmark).
+
+Open **Camera settings** in Live fit to select a webcam and see its active resolution and frame rate. Zoom, focus and exposure controls appear when the browser exposes them. On a Mac with Continuity Camera, use the macOS Video menu for framing and turn off Centre Stage before calibration.
+
+For barrel distortion, print the [A4 checkerboard](public/checkerboard-a4.pdf) at 100% and verify the 50 mm line. Open **Check lens → Scan checkerboard**. Hold the sheet flat in landscape and follow the three targets. Review the preview, then choose **Use view & ride**. Repeat for each camera session.
+
 Camera angle and lens distortion can bias measurements. Treat suggestions as trials. See **Research** in the app and the [camera tests](OPTICS.md).
 
 ## Tests

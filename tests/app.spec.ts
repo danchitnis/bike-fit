@@ -225,7 +225,7 @@ test("real inference on a fake camera stream and track cleanup", async ({
     });
     expect(
       await page
-        .locator("progress")
+        .locator("#progress")
         .evaluate((p: HTMLProgressElement) => p.value),
     ).toBe(30000);
     await expect(page.locator("#finish")).toBeVisible();
@@ -457,6 +457,7 @@ test("lists newly connected cameras and switches to the exact selected video inp
       const ctx = canvas.getContext("2d")!;
       const stream = canvas.captureStream(10);
       stream.getVideoTracks()[0].getSettings = () => ({ deviceId: id });
+      stream.getVideoTracks()[0].getCapabilities = () => ({});
       const timer = setInterval(() => {
         if (!stream.active) return clearInterval(timer);
         ctx.fillRect(0, 0, 300, 150);
@@ -478,9 +479,16 @@ test("lists newly connected cameras and switches to the exact selected video inp
     document.documentElement.dataset.phone = "yes";
     navigator.mediaDevices.dispatchEvent(new Event("devicechange"));
   });
+  await page.locator("#camera-edit").click();
+  await expect(page.locator("#camera-note")).toContainText(
+    "no adjustable settings",
+  );
+  await expect(page.locator("#camera-zoom")).toHaveCount(0);
   await picker.selectOption({ label: "iPhone Camera" });
   await expect(page.locator("html")).toHaveAttribute("data-source", "external");
   await expect(picker).toHaveValue("external");
+  await expect(page.locator("#camera-panel")).toBeVisible();
+  await expect(page.locator("#camera-format")).toContainText("300 × 150");
   expect(await first.evaluate((track) => track.readyState)).toBe("ended");
   await page.locator("#stop").click();
   await expect(picker).toBeHidden();
@@ -734,4 +742,237 @@ test("saved simulation restores its riding goal and flexibility", async ({
   await expect(page.locator("#plan-style")).toHaveValue("race");
   await expect(page.locator("#plan-mobility")).toHaveValue("flexible");
   await expect(page.locator("#recommendation")).toHaveText("Lower stem 5 mm");
+});
+
+test("saved enhanced and live versions share one private history entry", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await page.evaluate(() => {
+    const stats = {
+      min: 32,
+      max: 110,
+      hip: 44,
+      torso: 40,
+      shoulder: 80,
+      elbow: 22,
+      ankle: 100,
+      rock: 2,
+      rpm: 75,
+      count: 120,
+      mad: 1,
+      ms: 96000,
+    };
+    const entry = {
+      at: "Yesterday",
+      source: "Camera",
+      live: true,
+      model: "MediaPipe Full",
+      bike: { bars: "drop" },
+      markings: "",
+      feedback: "Comfortable",
+      stats,
+      advice: { title: "Keep your saddle height", why: "Within range", ref: 0 },
+      enhanced: {
+        model: "RTMPose Cycling offline v1",
+        stats: { ...stats, min: 65, ms: 40000, count: 50 },
+        advice: {
+          title: "Raise saddle 5 mm",
+          ref: 0,
+          key: "height",
+          delta: 5,
+          why: "High flexion",
+        },
+      },
+    };
+    localStorage.setItem("bike-fit-v1", JSON.stringify([entry]));
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "History", exact: true }).click();
+  await expect(page.locator(".open-analysis")).toHaveCount(1);
+  await page.locator(".open-analysis").click();
+  await expect(page.locator("#ride-duration")).toContainText("40 s");
+  await expect(page.locator("#enhance-note")).toContainText("96 s");
+  await expect(page.locator("#recommendation")).toHaveText("Raise saddle 5 mm");
+  await page.locator("#live-version").click();
+  await expect(page.locator("#ride-duration")).toContainText("96 s");
+  await expect(page.locator("#recommendation")).toContainText("Keep");
+  await page.locator("#enhanced-version").click();
+  await expect(page.locator("#ride-duration")).toContainText("40 s");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("A4 checkerboard calibrates the camera preview locally", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Live fit", exact: true }).click();
+  const pdf = await page.request.get("/checkerboard-a4.pdf");
+  expect(pdf.headers()["content-type"]).toBe("application/pdf");
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const c = document.createElement("canvas");
+      c.width = 960;
+      c.height = 540;
+      const ctx = c.getContext("2d")!;
+      const stream = c.captureStream(15);
+      const frames = [0.5, 0.24, 0.76].map((offset) => {
+        const image = ctx.createImageData(c.width, c.height);
+        const radius = Math.hypot(480, 270);
+        const centre = radius * Math.tan(((offset - 0.5) * 960) / radius);
+        for (let y = 0; y < 540; y++)
+          for (let x = 0; x < 960; x++) {
+            const r = Math.hypot(x - 480, y - 270) / radius;
+            const k = r ? Math.tan(r) / r : 1;
+            const col = Math.floor(((x - 480) * k - centre) / 47) + 4;
+            const row = Math.floor(((y - 270) * k) / 47) + 3;
+            const v =
+              col < 0 || col >= 8 || row < 0 || row >= 6
+                ? 200
+                : (col + row) % 2
+                  ? 255
+                  : 0;
+            image.data.set([v, v, v, 255], 4 * (960 * y + x));
+          }
+        return image;
+      });
+      const timer = setInterval(() => {
+        if (!stream.active) return clearInterval(timer);
+        ctx.putImageData(frames[Number(c.dataset.position ?? 0)], 0, 0);
+      }, 60);
+      c.id = "fixture";
+      c.hidden = true;
+      document.body.append(c);
+      return stream;
+    };
+  });
+  await page.locator("#check-lens").click();
+  const scan = page.locator("#scan-board");
+  await scan.click();
+  await expect(page.locator("#manual-lens")).toBeHidden();
+  await scan.click();
+  await expect(page.locator("#strength")).toHaveValue("0");
+  await scan.click();
+  for (const n of [2, 3]) {
+    await expect(page.locator("#scan-status")).toContainText(n + " of 3", {
+      timeout: 18000,
+    });
+    await page.locator("#fixture").evaluate((el, index) => {
+      el.dataset.position = String(index);
+    }, n - 1);
+  }
+  await expect(page.locator("#scan-status")).toContainText("applied", {
+    timeout: 10000,
+  });
+  expect(Number(await page.locator("#strength").inputValue())).toBeCloseTo(
+    1,
+    0,
+  );
+  await expect(page.locator("#processed")).toBeVisible();
+  await page.locator("#optical-apply").click();
+  await expect(page.locator("#optics")).toBeHidden();
+  await expect(page.locator("#processed")).toBeVisible();
+  await page.locator("#stop").click();
+});
+
+test("camera settings use track capabilities, verify applied values and invalidate calibration", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const c = document.createElement("canvas");
+      c.width = 640;
+      c.height = 480;
+      const ctx = c.getContext("2d")!;
+      const stream = c.captureStream(15);
+      const track = stream.getVideoTracks()[0];
+      const state = {
+        width: 640,
+        height: 480,
+        frameRate: 30,
+        zoom: 1,
+        focusMode: "continuous",
+        focusDistance: 1,
+        exposureMode: "continuous",
+        exposureCompensation: 0,
+        exposureTime: 50,
+      };
+      track.getSettings = () => ({ ...state });
+      track.getCapabilities = () => ({
+        width: { min: 640, max: 1280 },
+        height: { min: 480, max: 720 },
+        frameRate: { min: 15, max: 60 },
+        zoom: { min: 1, max: 3, step: 0.1 },
+        focusMode: ["manual", "continuous"],
+        focusDistance: { min: 0, max: 10, step: 0.1 },
+        exposureMode: ["continuous", "manual"],
+        exposureTime: { min: 10, max: 100, step: 1 },
+        exposureCompensation: { min: -2, max: 2, step: 0.1 },
+      });
+      track.applyConstraints = async (constraints) => {
+        const req = constraints as {
+          width?: { exact: number };
+          height?: { exact: number };
+          frameRate?: { exact: number };
+          advanced?: object[];
+        };
+        if (req.frameRate?.exact === 60)
+          throw new DOMException("Unsupported", "OverconstrainedError");
+        if (req.width && req.height) {
+          state.width = c.width = req.width.exact;
+          state.height = c.height = req.height.exact;
+        }
+        if (req.frameRate?.exact) state.frameRate = req.frameRate.exact;
+        if (req.advanced) Object.assign(state, req.advanced[0]);
+      };
+      const timer = setInterval(() => {
+        if (!stream.active) return clearInterval(timer);
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(0, 0, c.width, c.height);
+      }, 60);
+      return stream;
+    };
+  });
+  await page.getByRole("button", { name: "Live fit", exact: true }).click();
+  await page.locator("#open-settings").click();
+  const active = page.locator("#camera-format");
+  await expect(active).toHaveText("640 × 480 · 30 fps");
+  await expect(page.locator("#camera-resolution option")).toHaveCount(3);
+  await expect(page.locator("#camera-focusDistance")).toBeHidden();
+  await page.locator("#camera-focusMode").selectOption("manual");
+  await page.locator("#camera-focusDistance").fill("4");
+  await page.locator("#camera-exposureMode").selectOption("manual");
+  await page.locator("#camera-exposureTime").fill("80");
+  await expect(page.locator("#camera-exposureCompensation")).toBeHidden();
+  await page.locator("#camera-resolution").selectOption("1280 × 720");
+  await page.locator("#camera-frameRate").selectOption("25");
+  await page.locator("#camera-apply").click();
+  await expect(active).toHaveText("1280 × 720 · 25 fps");
+  await expect(page.locator("#camera-focusDistance")).toHaveValue("4");
+  await expect(page.locator("#camera-exposureTime")).toHaveValue("80");
+  await page.screenshot({ path: info.outputPath("camera-settings.png") });
+  await page.locator("#camera-lens").click();
+  await page.locator("#strength").fill("1.2");
+  await page.locator("#camera-edit").click();
+  await page.locator("#camera-frameRate").selectOption("60");
+  await page.locator("#camera-apply").click();
+  await expect(page.locator("#camera-note")).toContainText("unavailable");
+  await expect(active).toHaveText("1280 × 720 · 25 fps");
+  await expect(page.locator("#strength")).toHaveValue("1.2");
+  await page.locator("#camera-zoom").fill("2");
+  await page.locator("#camera-apply").click();
+  await expect(page.locator("#strength")).toHaveValue("0");
+  await expect(page.locator("#camera-zoom")).toHaveValue("2");
+  await page.locator("#camera-ride").click();
+  await expect(page.locator("#camera-panel")).toBeHidden();
+  await expect(page.locator("#cue")).toBeVisible();
+  await page.locator("#stop").click();
 });

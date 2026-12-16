@@ -1,4 +1,5 @@
 ---
+import { existsSync } from "node:fs";
 import Profile from "../Profile.astro";
 import Player from "../Player.astro";
 import "@fontsource-variable/inter/index.css";
@@ -205,7 +206,31 @@ const refs = [
                   </div>
                 </div>
               </Fragment><div class="live bottom" hidden>
+                <section id="camera-panel" aria-label="Camera settings" hidden>
+                  <div class="camera-title">
+                    <strong>Camera settings</strong>
+                    <span id="camera-format" aria-label="Active format"></span>
+                  </div>
+                  <fieldset id="camera-fields" aria-label="Native camera controls"></fieldset>
+                  <p id="camera-note" role="status"></p>
+                  <details>
+                    <summary>Using iPhone Continuity Camera?</summary>
+                    <p>On your Mac, open the Video menu, turn off Centre Stage and hover over the preview to adjust zoom. macOS controls lens selection. Check the lens again after changing framing.</p>
+                  </details>
+                  <div class="camera-actions">
+                    <button id="camera-apply" disabled>Apply</button>
+                    <button id="camera-reset" hidden>Discard</button>
+                    <button id="camera-lens">Check lens</button>
+                    <button id="camera-ride" class="primary">Use view &amp; ride</button>
+                  </div>
+                </section>
                 <div id="optics" hidden>
+                  <section class="board-tools">
+                    <button id="scan-board">Scan checkerboard</button>
+                    <a href="/checkerboard-a4.pdf" download>Print A4 target ↓</a>
+                  </section>
+                  <p id="scan-status" role="status">Print at 100%. Hold the sheet flat in landscape. Three views capture automatically.</p>
+                  <section id="manual-lens">
                   <strong>Check straight edges</strong>
                   <p>
                     Use a door frame or straight tube. Increase correction only
@@ -231,7 +256,8 @@ const refs = [
                       value="1"
                     /><output for="zoom">1.00×</output></label
                   >
-                  <div>
+                  </section>
+                  <div id="view-actions">
                     <button id="original">Show original</button><button
                       class="primary"
                       id="optical-apply">Use view & ride</button
@@ -253,6 +279,12 @@ const refs = [
                     aria-label="Camera source"
                     title="Changing the camera restarts measurement"
                     hidden></select>
+                  <button id="camera-edit" title="Camera settings" aria-label="Camera settings" hidden>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                      <path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h5m4 0h9"></path>
+                      <circle cx="9" cy="6" r="2"></circle><circle cx="15" cy="12" r="2"></circle><circle cx="10" cy="18" r="2"></circle>
+                    </svg>
+                  </button>
                   <button id="switch">Flip camera</button>
                   <button id="stop">Stop camera</button>
                   <button id="finish" class="primary" hidden
@@ -261,6 +293,25 @@ const refs = [
                 </div>
               </div>
             </Player>
+            <div class="live enhancement" hidden>
+              <button id="open-settings">Camera settings</button>
+              <a href="/checkerboard-a4.pdf" download>Download A4 lens checkerboard</a>
+              <label
+                ><input
+                  type="checkbox"
+                  autocomplete="off"
+                  id="enhance"
+                  disabled={!existsSync("public/models/offline.onnx")}
+                /> Enhanced analysis</label
+              >
+              <small
+                >{
+                  existsSync("public/models/offline.onnx")
+                    ? "Images stay in memory on this device and are discarded as each frame is analysed. Only joint measurements can be saved."
+                    : "The optional offline model is missing from this build."
+                }</small
+              >
+            </div>
           </div>
           <div class="right">
             <article id="setup">
@@ -447,6 +498,19 @@ const refs = [
           <div class="heading">
             <h1>Fit analysis</h1><button id="return">Back to simulator</button>
           </div>
+          <section class="enhancement" id="enhancement" hidden>
+            <div id="version" role="group" aria-label="Analysis version" hidden>
+              <button id="live-version">Live</button><button
+                id="enhanced-version">Enhanced</button>
+            </div>
+            <div id="enhance-status" role="status"></div>
+            <progress
+              id="enhance-progress"
+              aria-label="Enhanced analysis progress"
+              hidden></progress>
+            <button id="cancel-enhance" hidden>Cancel</button>
+            <small id="enhance-note" hidden></small>
+          </section>
           <div id="ride-summary" hidden>
             <div><b id="ride-duration"></b><p id="ride-knee"></p></div>
             <div class="ride-options">

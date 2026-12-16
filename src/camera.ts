@@ -1,3 +1,8 @@
+import { CameraSettings, reportedZoom } from "./camera-settings";
+import { BoardScan } from "./checkerboard";
+import { Crops } from "./crops";
+import type { Crop } from "./refinement";
+import { cancelEnhancement } from "./enhance";
 import type { PoseTrack } from "./pose-track";
 import { OpticalView } from "./optical-view";
 import { SideView, FinishTimer } from "./capture";
@@ -10,7 +15,33 @@ import {
   type Stats,
 } from "./fit";
 import PoseWorker from "./pose.worker?worker";
-import { extract, loadModel } from "./model";
+import { extract } from "./model";
+import { detector, type Detector, type Engine } from "./inference";
+export interface Probe {
+  enhanced?: boolean;
+  refined?: (frame: import("./fit").Frame) => void;
+  memory?: (count: number, peak: number) => void;
+  engine: Engine;
+  fold: number;
+  loading(): void;
+  ready(engine: Engine): void;
+  tag(feed: HTMLVideoElement): void;
+  sample(
+    t: number,
+    end: number,
+    found: ReturnType<typeof extract>,
+    valid: boolean,
+    ms: number,
+  ): void;
+  complete(stats: Stats): void;
+  error(reason: string): void;
+}
+declare global {
+  interface Window {
+    poseProbe?: Probe;
+  }
+}
+const probe = location.hostname === "127.0.0.1" ? window.poseProbe : undefined;
 const byId = (id: string) => document.getElementById(id)!;
 const feed = byId("feed") as HTMLVideoElement;
 const canvas = byId("tracking") as HTMLCanvasElement;
@@ -18,7 +49,7 @@ const ctx = canvas.getContext("2d")!;
 const message = (s: string) => (byId("status").textContent = s);
 let stream: MediaStream | undefined,
   worker: Worker | undefined,
-  model: Awaited<ReturnType<typeof loadModel>> | undefined;
+  model: Detector | undefined;
 let epoch = 0,
   front = true,
   raf = 0,
@@ -31,8 +62,12 @@ let saved: Stats | undefined,
   lastMotion = 0;
 let wake: WakeLockSentinel | undefined;
 const viewer = byId("viewer");
+const settings = new CameraSettings();
 const optics = new OpticalView(byId("processed") as HTMLCanvasElement);
 const inputField = (id: string) => byId(id) as HTMLInputElement;
+const option = inputField("enhance");
+const unavailable = option.disabled;
+let crops: Crops | undefined;
 const strength = inputField("strength"),
   zoom = inputField("zoom");
 let editing = false,
@@ -47,6 +82,17 @@ function configure() {
   strength.nextElementSibling!.textContent = (+strength.value).toFixed(2);
   zoom.nextElementSibling!.textContent = (+zoom.value).toFixed(2) + "×";
   byId("original").textContent = before ? "Show adjusted" : "Show original";
+}
+let scan: BoardScan | undefined;
+const scanStatus = byId("scan-status");
+const scanHelp = scanStatus.textContent;
+function endScan(message = scanHelp) {
+  scan = undefined;
+  if (editing && byId("camera-panel").hidden)
+    control("camera-edit").hidden = false;
+  scanStatus.textContent = message;
+  byId("scan-board").textContent = "Scan checkerboard";
+  byId("manual-lens").hidden = byId("view-actions").hidden = false;
 }
 function drawGrid() {
   const { width: w, height: h } = canvas;
@@ -119,10 +165,13 @@ function renderProgress() {
   (byId("progress") as HTMLProgressElement).value = accepted;
   control("stop").hidden = !!saved;
   control("finish").hidden = !saved;
+  control("camera-edit").hidden =
+    !!saved || !!lastMotion || !byId("camera-panel").hidden || !!scan;
   if (saved) sources.hidden = true;
   control("switch").hidden = !!saved || !sources.hidden;
 }
 function resetRide() {
+  crops?.clear();
   side = undefined;
   last = 0;
   lastMotion = 0;
@@ -142,10 +191,19 @@ export const showTracking = (v: boolean) => {
 };
 function release() {
   epoch++;
+  option.disabled = unavailable;
+  if (crops) {
+    crops.clear();
+    probe?.memory?.(0, crops.peak);
+    crops = undefined;
+  }
+  settings.close();
+  control("open-settings").disabled = false;
   sources.hidden = true;
   sources.replaceChildren();
   editing = false;
   before = false;
+  endScan();
   optics.clear();
   feed.style.opacity = "";
   byId("optics").hidden = true;
@@ -175,12 +233,15 @@ export function stop() {
   onPose();
   message("Camera off. No bike photo or calibration needed.");
 }
-let onComplete: (stats: Stats, track: PoseTrack) => void;
+let onComplete: (stats: Stats, track: PoseTrack, crops?: Crops) => void;
 function finish() {
   const stats = saved,
     completed = ride;
+  const images = stats ? crops?.seal() : undefined;
+  if (images) crops = undefined;
   stop();
-  if (stats) onComplete(stats, completed.replay(stats.ms));
+  if (stats) probe?.complete(stats);
+  if (stats) onComplete(stats, completed.replay(stats.ms), images);
 }
 function fail(text: string) {
   if (saved) {
@@ -218,9 +279,18 @@ function overlay(p: Pose) {
   ctx.stroke();
   pts.forEach((a) => mark(a, "#039fe6"));
 }
-function processFrame(landmarks: Parameters<typeof extract>[0], t: number) {
+function processFrame(
+  landmarks: Parameters<typeof extract>[0],
+  t: number,
+  crop?: Crop,
+) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (editing) {
+    crop?.rgb.fill(0);
+    return;
+  }
   if (saved && timer.update(t, saved.ms)) {
+    crop?.rgb.fill(0);
     finish();
     return;
   }
@@ -230,6 +300,8 @@ function processFrame(landmarks: Parameters<typeof extract>[0], t: number) {
     : "checking";
   const valid = found && found.frame.q >= 0.65 && alignment === "side";
   if (!valid) {
+    crop?.rgb.fill(0);
+    probe?.sample(t, performance.now(), found, false, ride.progress.ms);
     if (saved) {
       cue("ready", "Ready", "✓", "Dismount or resume pedalling");
       return;
@@ -268,7 +340,12 @@ function processFrame(landmarks: Parameters<typeof extract>[0], t: number) {
   last = t;
   overlay(frame.p);
   const prior = ride.progress.ms - ride.progress.warmupLeft;
-  ride.push(frame);
+  if (crop) {
+    if (crops) crops.add({ t, side: found.side, crop });
+    else crop.rgb.fill(0);
+  }
+  ride.push(frame, (c) => crops?.accept(c));
+  if (crops) probe?.memory?.(crops.count, crops.peak);
   const { ms, stats, rpm, unstable, warmupLeft } = ride.progress;
   if (ms - warmupLeft > prior) lastMotion = t;
   if (stats) {
@@ -277,6 +354,7 @@ function processFrame(landmarks: Parameters<typeof extract>[0], t: number) {
   }
   renderProgress();
   onPose(frame.p, rpm, frame.missing);
+  probe?.sample(t, performance.now(), found, true, ms);
   if (saved) {
     cue(
       "ready",
@@ -323,8 +401,35 @@ function processFrame(landmarks: Parameters<typeof extract>[0], t: number) {
     message("Only complete, clearly tracked pedal turns count.");
   }
 }
-async function start(preview = false) {
+let nativeZoom: number | undefined;
+function clearCorrection() {
+  if (stream) nativeZoom = reportedZoom(stream.getVideoTracks()[0]);
+  strength.value = "0";
+  zoom.value = "1";
+  before = false;
+  endScan("View changed. Check lens again before riding.");
+  configure();
+}
+function openSettings() {
+  const track = stream?.getVideoTracks()[0];
+  if (!track || saved || lastMotion || scan) return;
+  editing = true;
+  resetRide();
+  viewer.dataset.state = "preview";
+  byId("cue").hidden =
+    byId("optics").hidden =
+    control("camera-edit").hidden =
+      true;
+  before = false;
+  configure();
+  settings.show(track, feed, clearCorrection);
+}
+async function start(preview = false, panel = false) {
+  cancelEnhancement();
   stop();
+  control("open-settings").disabled = true;
+  option.disabled = true;
+  if (option.checked && !unavailable) crops = new Crops();
   editing = preview;
   strength.value = "0";
   zoom.value = "1";
@@ -374,6 +479,7 @@ async function start(preview = false) {
       byId("cue").hidden = true;
       byId("optics").hidden = false;
     }
+    if (panel) openSettings();
     if (navigator.wakeLock)
       void navigator.wakeLock
         .request("screen")
@@ -384,6 +490,10 @@ async function start(preview = false) {
         .catch(() => {});
 
     message("Loading local pose model…");
+    probe?.loading();
+    const cameraTrack = device.getVideoTracks()[0];
+    nativeZoom = reportedZoom(cameraTrack);
+    let lastCheck = 0;
     let previous = -1;
     const schedule = () => {
       if (id === epoch) raf = requestAnimationFrame(run);
@@ -392,7 +502,16 @@ async function start(preview = false) {
       if (id !== epoch) return;
       if (feed.readyState < 2 || previous === feed.currentTime)
         return schedule();
+      const t = performance.now();
+      let zoomChanged = false;
+      if (t - lastCheck > 500) {
+        lastCheck = t;
+        const value = reportedZoom(cameraTrack);
+        zoomChanged = value !== nativeZoom;
+        nativeZoom = value;
+      }
       if (
+        zoomChanged ||
         feed.videoWidth !== optics.width ||
         feed.videoHeight !== optics.height
       ) {
@@ -400,12 +519,13 @@ async function start(preview = false) {
           finish();
           return;
         }
-        configure();
+        clearCorrection();
+        settings.refresh();
         resetRide();
       }
       previous = feed.currentTime;
-      const t = performance.now();
       try {
+        probe?.tag(feed);
         const input = optics.render(feed);
         feed.style.opacity = input === feed ? "1" : "0";
         if (
@@ -416,7 +536,8 @@ async function start(preview = false) {
           canvas.height = optics.crop.height;
         }
         if (editing) {
-          drawGrid();
+          if (scan) scan.draw(feed, ctx, t);
+          else drawGrid();
           return schedule();
         }
         if (worker) {
@@ -425,9 +546,18 @@ async function start(preview = false) {
             image.close();
             return;
           }
-          worker.postMessage({ image, t }, [image]);
+          worker.postMessage(
+            {
+              image,
+              t,
+              sample: !!crops && !ride.progress.warmupLeft && crops.due(t),
+            },
+            [image],
+          );
         } else if (model) {
-          processFrame(model.detectForVideo(input, t).landmarks[0], t);
+          const points = await model.infer(input, t);
+          if (id !== epoch) return;
+          processFrame(points ?? [], t);
           schedule();
         }
       } catch {
@@ -439,12 +569,13 @@ async function start(preview = false) {
       worker?.terminate();
       worker = undefined;
       try {
-        const local = await loadModel();
+        const local = await detector(probe?.engine ?? "mediapipe", probe?.fold);
         if (id !== epoch) {
           local.close();
           return;
         }
         model = local;
+        probe?.ready(local.engine);
         schedule();
       } catch {
         if (id === epoch)
@@ -459,13 +590,35 @@ async function start(preview = false) {
     )
       return fallback();
     worker = new PoseWorker();
-    worker.onerror = () => void fallback();
-    worker.onmessage = ({ data }) => {
+    let ready = false;
+    const broken = (reason: string) => {
       if (id !== epoch) return;
-      if (data.error) return void fallback();
-      if (!data.ready) processFrame(data.landmarks, data.t);
+      probe?.error(reason);
+      if (ready || probe)
+        return fail("Pose worker stopped. Restart the camera.");
+      void fallback();
+    };
+    worker.onerror = (e) => broken(e.message);
+    worker.onmessage = ({ data }) => {
+      if (id !== epoch) {
+        data.crop?.rgb.fill(0);
+        return;
+      }
+      if (data.cropError) crops?.clear();
+      if (data.error) return broken(data.error);
+      if (data.ready) {
+        ready = true;
+        probe?.ready(data.engine);
+      }
+      if (!data.ready) processFrame(data.landmarks, data.t, data.crop);
       schedule();
     };
+    worker.postMessage({
+      init: true,
+      engine: probe?.engine,
+      fold: probe?.fold,
+      benchmark: !!probe,
+    });
   } catch {
     if (id === epoch && selectedCamera) {
       selectedCamera = "";
@@ -484,6 +637,50 @@ export function initCamera(fn: typeof onPose, complete: typeof onComplete) {
   onPose = fn;
   byId("start").onclick = () => void start();
   byId("check-lens").onclick = () => void start(true);
+  byId("open-settings").onclick = () => void start(true, true);
+  byId("camera-edit").onclick = openSettings;
+  byId("camera-lens").onclick = () => {
+    settings.close();
+    byId("optics").hidden = false;
+    renderProgress();
+  };
+  byId("camera-ride").onclick = () => {
+    settings.close();
+    renderProgress();
+    control("optical-apply").click();
+  };
+  byId("scan-board").onclick = () => {
+    if (scan) {
+      endScan();
+      before = false;
+      configure();
+      return;
+    }
+    before = true;
+    configure();
+    byId("manual-lens").hidden = byId("view-actions").hidden = true;
+    byId("scan-board").textContent = "Cancel scan";
+    scanStatus.textContent =
+      "Hold the sheet flat in landscape. Centre it on the box.";
+    control("camera-edit").hidden = true;
+    scan = new BoardScan(scanStatus, (value) => {
+      if (value !== undefined) {
+        strength.value = String(value);
+        zoom.value = "1";
+      }
+      endScan(
+        value === undefined
+          ? "Inconsistent pattern. Keep the sheet flat and retry. Your previous settings are unchanged."
+          : value === 0
+            ? "No clear barrel distortion detected. Check the preview."
+            : "Correction " +
+              value.toFixed(2) +
+              " applied to the preview. Check that straight edges look straight.",
+      );
+      before = false;
+      configure();
+    });
+  };
   strength.oninput = zoom.oninput = () => {
     before = false;
     configure();
@@ -508,7 +705,7 @@ export function initCamera(fn: typeof onPose, complete: typeof onComplete) {
   byId("switch").onclick = () => {
     selectedCamera = "";
     front = !front;
-    void start(editing);
+    void start(editing, !byId("camera-panel").hidden);
   };
   sources.onchange = () => {
     if (!stream || saved) return;
@@ -522,11 +719,12 @@ export function initCamera(fn: typeof onPose, complete: typeof onComplete) {
       return;
     }
     selectedCamera = sources.value;
-    void start(editing);
+    void start(editing, !byId("camera-panel").hidden);
   };
   navigator.mediaDevices?.addEventListener?.("devicechange", refreshCameras);
   window.addEventListener("pagehide", () => {
     if (stream) finish();
+    cancelEnhancement();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && stream) finish();

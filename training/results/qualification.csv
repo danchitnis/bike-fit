@@ -1,0 +1,4 @@
+engine,knee,kneeBaseline,kneeClips,improved,hip,hipBaseline,hipClips,shoulder,shoulderBaseline,shoulderClips,elbow,elbowBaseline,elbowClips,torso,torsoBaseline,torsoClips,ankle,ankleBaseline,ankleClips,extensionBaseline,extension,extensionClips,coverage,speedPass,turnPass,cadencePass,completionPass
+mediapipe,8.54074,8.54074,20,0,4.21908,4.21908,20,3.23014,3.23014,20,4.63988,4.63988,20,1.98774,1.98774,20,14.95596,14.95596,20,11.73652,11.73652,20,98.87589,20,18,19,19
+pretrained,12.251,7.64687,15,8,9.19907,4.6123,15,9.58975,3.06135,15,8.69527,4.03261,15,1.47278,1.81856,15,8.02984,14.91619,15,9.86763,11.78339,7,79.72049,0,1,4,4
+cycling,5.41055,8.48232,17,13,4.06461,3.42401,17,5.00303,3.53991,17,5.63584,4.03261,17,2.42087,1.95481,17,9.09091,14.91619,17,9.51107,4.45976,6,85.60627,0,3,5,5

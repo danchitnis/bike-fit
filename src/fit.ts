@@ -149,7 +149,7 @@ export const median = (a: number[]) => {
 const span = (a: number[]) => Math.max(...a) - Math.min(...a);
 export const requiredMs = 30000,
   warmupMs = 5000;
-type Cycle = Record<
+export type Cycle = Record<
   | "min"
   | "max"
   | "hip"
@@ -195,32 +195,41 @@ export function revolutions(frames: Frame[]): Cycle[] {
       fs.some((f, j) => clean[prev + j + 1].t - f.t > dur * 0.2)
     )
       continue;
-    const ms = fs.map((f) => metrics(f.p, f.missing));
-    function representative(
-      key: "hip" | "torso" | "shoulder" | "elbow" | "ankle",
-    ) {
-      const values = ms.map((m) => m[key]).filter(Number.isFinite);
-      if (values.length < ms.length * 0.8) return NaN;
-      return key === "hip" ? Math.min(...values) : median(values);
-    }
-    const knees = ms.map((m) => m.knee);
-    if (span(knees) < 28 || span(fs.map((f) => f.p.ankle.y)) < amp * 0.67)
-      continue;
-    cycles.push({
-      end: clean[i].t,
-      duration: dur,
-      min: Math.min(...knees),
-      max: Math.max(...knees),
-      hip: representative("hip"),
-      torso: representative("torso"),
-      shoulder: representative("shoulder"),
-      elbow: representative("elbow"),
-      ankle: representative("ankle"),
-      rock: (100 * span(fs.map((f) => f.p.hip.y))) / leg,
-      rpm: 60000 / dur,
-    });
+    const turn = measureTurn(fs, clean[i].t, dur, amp, leg);
+    if (turn) cycles.push(turn);
   }
   return cycles;
+}
+export function measureTurn(
+  fs: Frame[],
+  end: number,
+  dur: number,
+  amp: number,
+  leg: number,
+) {
+  const ms = fs.map((f) => metrics(f.p, f.missing));
+  function representative(
+    key: "hip" | "torso" | "shoulder" | "elbow" | "ankle",
+  ) {
+    const values = ms.map((m) => m[key]).filter(Number.isFinite);
+    if (values.length < ms.length * 0.8) return NaN;
+    return key === "hip" ? Math.min(...values) : median(values);
+  }
+  const knees = ms.map((m) => m.knee);
+  if (span(knees) < 28 || span(fs.map((f) => f.p.ankle.y)) < amp * 0.67) return;
+  return {
+    end,
+    duration: dur,
+    min: Math.min(...knees),
+    max: Math.max(...knees),
+    hip: representative("hip"),
+    torso: representative("torso"),
+    shoulder: representative("shoulder"),
+    elbow: representative("elbow"),
+    ankle: representative("ankle"),
+    rock: (100 * span(fs.map((f) => f.p.hip.y))) / leg,
+    rpm: 60000 / dur,
+  };
 }
 function trimmed(values: number[]) {
   const sorted = values.toSorted((a, b) => a - b);
@@ -251,7 +260,9 @@ function summarise(turns: Cycle[]) {
     skip = 0;
   while (remaining > 0 && skip < turns.length)
     remaining -= turns[skip++].duration;
-  const cycles = turns.slice(skip);
+  return aggregate(turns.slice(skip), remaining);
+}
+export function aggregate(cycles: Cycle[], remaining = 0) {
   const ms = cycles.reduce((sum, c) => sum + c.duration, 0);
   const count = cycles.length;
   const agg = (key: keyof Cycle) => trimmed(cycles.map((c) => c[key]));
@@ -293,7 +304,7 @@ export class Ride {
     return this.track.filter((row) => row[0] < ms);
   }
   progress = summarise([]);
-  push(frame: Frame) {
+  push(frame: Frame, accepted?: (c: Cycle) => void) {
     this.recent.push(frame);
     if (frame.t - this.lastScan < 350) return;
     this.lastScan = frame.t;
@@ -317,6 +328,7 @@ export class Ride {
     let elapsed = previous.ms;
     for (let i = this.cycles.length - added; i < this.cycles.length; i++) {
       const { end, duration } = this.cycles[i];
+      accepted?.(this.cycles[i]);
       appendTurn(this.track, this.recent, end - duration, end, elapsed);
       elapsed += duration;
     }

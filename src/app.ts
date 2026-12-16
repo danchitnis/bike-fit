@@ -1,3 +1,10 @@
+import {
+  enhance,
+  cancelEnhancement,
+  type Update,
+  type Analysis,
+} from "./enhance";
+import type { Crops } from "./crops";
 import { reviewParts, readProfile, setProfile } from "./adjustments";
 import { baseline, fitPlan, styles, type Profile } from "./profile";
 import { player, sampleMetrics, windowMs, type Reading } from "./player";
@@ -302,6 +309,8 @@ function tick(now: number) {
   requestAnimationFrame(tick);
 }
 type Entry = {
+  model?: string;
+  enhanced?: Analysis & { model: string; advice: Advice };
   at: string;
   source: string;
   live: boolean;
@@ -424,7 +433,7 @@ function showHistory() {
     );
   history.forEach((entry, i) => {
     const card = paragraph(records, "", "article");
-    display(entry, card, previousEntry(entry, i));
+    display(version(entry), card, previousEntry(entry, i));
     const open = document.createElement("button");
     open.className = "open-analysis primary";
     open.textContent = "View analysis";
@@ -448,6 +457,7 @@ button("save").onclick = () => {
 };
 button("clear").onclick = () => {
   if (confirm("Clear saved and in-memory fit history?")) {
+    cancelEnhancement();
     history = [];
     resumeRide = undefined;
     persisted.clear();
@@ -541,7 +551,76 @@ function previousEntry(entry: Entry, index: number) {
         (e.bike.bars ?? "drop") === (entry.bike.bars ?? "drop"),
     );
 }
-function recordAnalysis(stats?: Stats, track?: PoseTrack) {
+const liveSelected = new WeakSet<Entry>();
+const state = new WeakMap<Entry, Update>();
+let currentReport: Entry | undefined;
+function version(entry: Entry) {
+  return entry.enhanced && !liveSelected.has(entry)
+    ? { ...entry, ...entry.enhanced, source: entry.source + " · Enhanced" }
+    : entry;
+}
+function status(entry: Entry, fromHistory: boolean) {
+  const u = state.get(entry),
+    ready = !!entry.enhanced;
+  const busy = !!u && !u.message && !ready;
+  el("enhancement").hidden = !ready && !u;
+  el("version").hidden = !ready;
+  el("enhance-note").hidden = !ready;
+  if (entry.enhanced && entry.stats) {
+    const seconds = Math.floor(entry.enhanced.stats.ms / 1000);
+    const liveSeconds = Math.floor(entry.stats.ms / 1000);
+    const windowNote =
+      liveSeconds - seconds > 2
+        ? "Enhanced uses " +
+          seconds +
+          " s of recent turns. Live covers " +
+          liveSeconds +
+          " s. "
+        : "";
+    set(
+      "enhance-note",
+      windowNote +
+        "Wide-angle lenses can still bias angles. If straight lines curve, use Check lens before your next ride.",
+    );
+  }
+  for (const [id, live] of [
+    ["live-version", true],
+    ["enhanced-version", false],
+  ] as const) {
+    const b = button(id);
+    b.setAttribute("aria-pressed", String(live === liveSelected.has(entry)));
+    b.onclick = () => {
+      if (live) liveSelected.add(entry);
+      else liveSelected.delete(entry);
+      showAnalysis(entry, fromHistory);
+    };
+  }
+  const progress = el<HTMLProgressElement>("enhance-progress");
+  progress.hidden = button("cancel-enhance").hidden = !busy;
+  button("cancel-enhance").onclick = cancelEnhancement;
+  if (busy) {
+    progress.max = u.total;
+    progress.value = u.done;
+    set(
+      "enhance-status",
+      u.done
+        ? "Enhancing · " +
+            Math.floor((100 * u.done) / u.total) +
+            "% · about " +
+            u.seconds +
+            " s left"
+        : "Loading enhanced analysis…",
+    );
+  } else
+    set(
+      "enhance-status",
+      u?.message ??
+        (liveSelected.has(entry)
+          ? "Live measurements · MediaPipe"
+          : "Enhanced measurements · RTMPose"),
+    );
+}
+function recordAnalysis(stats?: Stats, track?: PoseTrack, crops?: Crops) {
   const issue = el<HTMLSelectElement>("issue");
   const bike = current();
   const enabled = keys.filter((k) => field("allow" + k).checked);
@@ -553,7 +632,8 @@ function recordAnalysis(stats?: Stats, track?: PoseTrack) {
   const advice = plan
     ? plan.decisions[plan.first]
     : advise(stats, +issue.value, enabled, bike, available, !!tab);
-  const entry = {
+  const entry: Entry = {
+    model: tab ? "MediaPipe Full" : undefined,
     at: new Date().toLocaleString(),
     source: tab
       ? "Camera · " + styles[profile.style]
@@ -571,6 +651,53 @@ function recordAnalysis(stats?: Stats, track?: PoseTrack) {
   };
   if (stats) history.unshift(entry);
   showAnalysis(entry);
+  if (!crops || !stats) return;
+  const issueId = +issue.value;
+  const probe =
+    location.hostname === "127.0.0.1" ? window.poseProbe : undefined;
+  enhance(
+    crops,
+    (u) => {
+      state.set(entry, u);
+      probe?.memory?.(crops.count, crops.peak);
+      if (u.result) {
+        const result = u.result;
+        const refinedPlan = fitPlan(
+          result.stats,
+          profile,
+          issueId,
+          enabled,
+          bike,
+          available,
+          true,
+        );
+        entry.enhanced = {
+          ...result,
+          model: "RTMPose Cycling offline v1",
+          advice: refinedPlan.decisions[refinedPlan.first],
+        };
+        if (persisted.has(entry)) {
+          try {
+            localStorage.setItem(
+              "bike-fit-v1",
+              JSON.stringify(history.filter((e) => persisted.has(e))),
+            );
+          } catch {
+            persisted.delete(entry);
+            u.message =
+              "Enhanced result in memory only. Device storage is full.";
+          }
+        }
+        if (tab === 2) showHistory();
+      }
+      if (tab === 1 && currentReport === entry && !el("result").hidden) {
+        if (u.result) showAnalysis(entry);
+        else status(entry, false);
+      }
+    },
+    probe?.enhanced ? probe.fold : undefined,
+    probe?.refined,
+  );
 }
 function renderRideReport(s: Stats, previous: Stats | undefined) {
   const deg = degrees;
@@ -635,17 +762,24 @@ function renderRideReport(s: Stats, previous: Stats | undefined) {
   );
   set("posture-note", note.join(" "));
 }
-function showAnalysis(entry: Entry, fromHistory = false) {
+function showAnalysis(original: Entry, fromHistory = false) {
+  currentReport = original;
+  status(original, fromHistory);
+  const entry = version(original);
   const { stats, bike, live } = entry;
   const advice = adviceFor(entry);
   const tight = entry.source.includes("Tight space");
   if (live) {
-    resumeRide = entry;
+    resumeRide = original;
     button("latest").hidden = false;
   }
   const result = el("result");
   result.hidden = false;
-  const previous = previousEntry(entry, history.indexOf(entry));
+  const prior = previousEntry(original, history.indexOf(original));
+  const previous =
+    entry !== original && prior?.enhanced
+      ? { ...prior, ...prior.enhanced }
+      : prior;
   el("ride-insights").hidden = !live || !stats;
   el("ride-summary").hidden = !live || !stats;
   loadReplay(entry.track, stats?.ms, bike.bars);
@@ -673,7 +807,7 @@ function showAnalysis(entry: Entry, fromHistory = false) {
         "° (MAD)",
     );
     const save = button("save-ride");
-    save.disabled = persisted.has(entry);
+    save.disabled = persisted.has(original);
     save.textContent = save.disabled
       ? "Saved on device"
       : "Save ride on device";
@@ -682,10 +816,10 @@ function showAnalysis(entry: Entry, fromHistory = false) {
         localStorage.setItem(
           "bike-fit-v1",
           JSON.stringify(
-            history.filter((e) => e === entry || persisted.has(e)),
+            history.filter((e) => e === original || persisted.has(e)),
           ),
         );
-        persisted.add(entry);
+        persisted.add(original);
         save.textContent = "Saved on device";
         save.disabled = true;
       } catch {
