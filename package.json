@@ -6,6 +6,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
+    "deploy": "wrangler deploy",
     "check": "tsc --noEmit",
     "lint": "oxlint src tests playwright.config.ts",
     "test": "vitest run tests/fit.test.ts tests/inference.test.ts tests/refinement.test.ts tests/crops.test.ts tests/checkerboard.test.ts",
@@ -14,17 +15,18 @@
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
-    "@mediapipe/tasks-vision": "0.10.32",
-    "astro": "7.4.13",
-    "onnxruntime-web": "^1.22.0"
+    "@mediapipe/tasks-vision": "1.4.0",
+    "astro": "7.5.2",
+    "onnxruntime-web": "^1.31.1"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
     "@types/node": "^26",
     "oxlint": "1.98.0",
-    "prettier": "^3.6.0",
-    "prettier-plugin-astro": "^0.14.1",
+    "prettier": "^3.10.3",
+    "prettier-plugin-astro": "^1.1.2",
     "typescript": "7.0.2",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "wrangler": "^4.175.0"
   }
 }
