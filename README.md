@@ -77,3 +77,5 @@ Thank you to the OpenAI Academic Programme for providing the credits used in the
 ## Licences
 
 [MIT](LICENSE) · [MediaPipe](public/Apache-2.0.txt) · [Inter](public/Inter-OFL.txt) · [Octicons](public/Octicons-MIT.txt)
+
+> **Disclaimer** — Bike Fit is a software experiment. It is not a substitute for a professional bike fitting service.
