@@ -657,6 +657,24 @@ progress {
   align-items: center;
   gap: 18px;
 }
+header .preferences .github-link {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  color: var(--ink);
+  border-radius: 8px;
+}
+header .preferences .github-link:hover {
+  background: var(--rail);
+}
+.github-link svg {
+  width: 25px;
+  height: 25px;
+  fill: currentColor;
+  stroke: none;
+}
 .appearance {
   position: relative;
 }
@@ -677,7 +695,7 @@ progress {
   appearance: none;
   width: 112px;
 }
-@media (min-width: 821px) and (max-width: 960px), (max-width: 480px) {
+@media (min-width: 821px) and (max-width: 1020px), (max-width: 480px) {
   .private span {
     display: none;
   }

@@ -1025,3 +1025,31 @@ test("the static build offers the verified packed model on demand", async ({
     "ea37b9e09488018fdb1e6188d52655866871ad0fe1396e443b7ba0f70a60af7f",
   );
 });
+
+test("GitHub link stays at the top right on mobile and desktop", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const link = page.getByRole("link", { name: "Bike Fit on GitHub" });
+  await expect(link).toHaveAttribute(
+    "href",
+    "https://github.com/danchitnis/bike-fit",
+  );
+  await expect(link).toHaveAttribute("target", "_blank");
+  for (const width of [320, 375, 481, 821, 1021, 1440]) {
+    await page.setViewportSize({ width, height: 830 });
+    await expect(link.locator("svg")).toBeInViewport({ ratio: 1 });
+    const box = (await link.boundingBox())!;
+    const header = (await page.locator("header .wrap").boundingBox())!;
+    expect(Math.abs(box.x + box.width - header.x - header.width)).toBeLessThan(
+      1,
+    );
+    expect(box.y).toBeLessThan(32);
+    if (width === 375 || width === 1440)
+      await page
+        .locator("header")
+        .screenshot({
+          path: test.info().outputPath("header-" + width + ".png"),
+        });
+  }
+});
