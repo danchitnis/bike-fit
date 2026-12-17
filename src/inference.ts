@@ -1,3 +1,4 @@
+import { enhancedModel } from "./enhanced-model";
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
 import { loadModel } from "./model";
 
@@ -40,15 +41,16 @@ export async function detector(
   );
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.wasmPaths = new URL("/wasm/", location.href).href;
-  const name = offline
-    ? "offline" + (fold ?? "")
+  const path = offline
+    ? fold == null
+      ? enhancedModel.path
+      : `/models/offline${fold}.onnx`
     : engine === "cycling" && fold != null
-      ? "fold" + fold
-      : engine;
-  const session = await ort.InferenceSession.create(
-    "/models/" + name + ".onnx",
-    { executionProviders: ["wasm"] },
-  );
+      ? `/models/fold${fold}.onnx`
+      : `/models/${engine}.onnx`;
+  const session = await ort.InferenceSession.create(path, {
+    executionProviders: ["wasm"],
+  });
   const w = 192,
     h = 256,
     n = w * h;

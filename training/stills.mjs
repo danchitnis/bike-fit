@@ -1,13 +1,19 @@
 // Diagnostic only. One independent prediction per image. No playback clock.
-import { chromium } from "playwright";
+import { chromium, webkit, firefox } from "playwright";
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
+const precision = process.env.POSE_PRECISION;
+if (
+  precision &&
+  !["fp32", "fp16", "mixed", "int8", "packed11"].includes(precision)
+)
+  throw Error("Invalid precision");
 const finalCheck = process.argv.includes("--final");
-const offline = finalCheck || process.argv.includes("--offline");
+const offline = !!precision || finalCheck || process.argv.includes("--offline");
 const guides = offline
   ? new Map(
       JSON.parse(readFileSync("training/offline-input/mediapipe.json")).map(
@@ -41,7 +47,13 @@ try {
       break;
     await delay(100);
   }
-  browser = await chromium.launch();
+  const target = { chromium, webkit, firefox }[
+    process.env.POSE_BROWSER || "chromium"
+  ];
+  if (!target) throw Error("Unknown browser");
+  if (target !== chromium && !finalCheck)
+    throw Error("Use --final for browser compatibility checks");
+  browser = await target.launch();
   const page = await browser.newPage();
   await page.goto(url);
   mkdirSync(".validation/stills", { recursive: true });
@@ -51,7 +63,15 @@ try {
     const rows = [];
     for (let fold = 0; fold < (finalCheck ? 1 : 5); fold++) {
       const results = await page.evaluate(
-        async ({ engine, fold, script, ids, offline, finalCheck }) => {
+        async ({
+          engine,
+          fold,
+          script,
+          ids,
+          offline,
+          finalCheck,
+          precision,
+        }) => {
           let worker;
           const send = (data) =>
             new Promise((resolve, reject) => {
@@ -96,7 +116,7 @@ try {
                 image,
                 t,
                 guide,
-                compareViews: offline && !finalCheck,
+                compareViews: offline && !finalCheck && !precision,
               });
               out.push({
                 frame,
@@ -117,6 +137,7 @@ try {
           script,
           offline,
           finalCheck,
+          precision,
           ids: frames
             .filter((f) => (finalCheck ? f.frame % 24 === 0 : f.fold === fold))
             .map((f) => ({ frame: f.frame, guide: guides?.get(f.frame) })),
@@ -148,7 +169,9 @@ try {
     }
     if (rows.length !== 480) throw Error("Missing frames");
     writeFileSync(
-      ".validation/stills/" + (offline ? "offline" : engine) + ".json",
+      ".validation/stills/" +
+        (precision || (offline ? "offline" : engine)) +
+        ".json",
       JSON.stringify(rows),
     );
   }

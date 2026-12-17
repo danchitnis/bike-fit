@@ -2,3 +2,4 @@
 * text=auto
 
 *.pdf binary
+*.onnx binary

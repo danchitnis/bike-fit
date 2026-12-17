@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { enhancedModel } from "../src/enhanced-model";
 import type { Engine } from "../src/inference";
 import type { Stats } from "../src/fit";
 
@@ -59,6 +60,7 @@ declare global {
       ready?: number;
       stats?: Stats;
       done?: number;
+      captureEndedAt?: number;
       load?: number;
       delivered: number;
       drawn: number;
@@ -84,6 +86,11 @@ for (const { clip, rpm, seconds, scene } of [
       page,
     }, info) => {
       test.setTimeout((seconds + 300) * 1000);
+      const modelRequests: import("@playwright/test").Request[] = [];
+      page.context().on("request", (request) => {
+        if (new URL(request.url()).pathname === enhancedModel.path)
+          modelRequests.push(request);
+      });
       const spec = {
         enhanced,
         clip,
@@ -141,6 +148,7 @@ for (const { clip, rpm, seconds, scene } of [
           },
           complete(stats) {
             out.done = performance.now();
+            out.captureEndedAt = Date.now();
             out.stats = stats;
           },
           tag(feed) {
@@ -375,6 +383,10 @@ for (const { clip, rpm, seconds, scene } of [
         ).toBeLessThan(128000000);
         if ((scene === "clean" && clip === 0) || scene === "installed")
           expect(saved.enhanced).toBeTruthy();
+        if (scene === "installed" && !process.env.POSE_PRECISION) {
+          expect(saved.enhanced.model).toBe("RTMPose Cycling · 11-bit v1");
+          await expect(page.locator("#enhance-status")).toContainText("11-bit");
+        }
         if (saved.enhanced) {
           await page.evaluate(
             (stats) => (window.runResult.enhancedStats = stats),
@@ -423,6 +435,12 @@ for (const { clip, rpm, seconds, scene } of [
         await page.locator(".open-analysis").click();
         await expect(page.locator("#enhanced-version")).toBeVisible();
         await expect(page.locator("#live-version")).toBeVisible();
+        if (info.project.name === "chromium") {
+          expect(modelRequests).toHaveLength(1);
+          expect(modelRequests[0].timing().startTime).toBeGreaterThanOrEqual(
+            result.captureEndedAt!,
+          );
+        }
       }
       expect(result.error).toBeUndefined();
       expect(result.samples.length).toBeGreaterThan(0);

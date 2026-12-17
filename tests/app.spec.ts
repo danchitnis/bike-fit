@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { enhancedModel } from "../src/enhanced-model";
 import { expected } from "./expected";
 test("all simulations and adjustment history stay local", async ({ page }) => {
   const bad: string[] = [];
@@ -125,6 +127,8 @@ test("real inference on a fake camera stream and track cleanup", async ({
   const bad: string[] = [];
   page.on("request", (req) => {
     if (
+      req.url().includes(".onnx") ||
+      req.url().includes("/wasm/ort") ||
       !req.url().startsWith("http://127.0.0.1:4371/") ||
       req.method() !== "GET"
     )
@@ -975,4 +979,49 @@ test("camera settings use track capabilities, verify applied values and invalida
   await expect(page.locator("#camera-panel")).toBeHidden();
   await expect(page.locator("#cue")).toBeVisible();
   await page.locator("#stop").click();
+});
+
+test("the static build offers the verified packed model on demand", async ({
+  page,
+  request,
+}) => {
+  const downloads: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().includes(".onnx") || req.url().includes("/wasm/ort"))
+      downloads.push(req.url());
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Live fit", exact: true }).click();
+  const option = page.locator("#enhance");
+  await expect(option).toBeEnabled();
+  await expect(option).not.toBeChecked();
+  await option.check();
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const c = document.createElement("canvas");
+      const ctx = c.getContext("2d")!;
+      const stream = c.captureStream(10);
+      const timer = setInterval(() => {
+        if (!stream.active) return clearInterval(timer);
+        ctx.fillRect(0, 0, c.width, c.height);
+      }, 80);
+      return stream;
+    };
+  });
+  await page.locator("#start").click();
+  await expect(page.locator("#signal")).toHaveText("Get on & ride", {
+    timeout: 25000,
+  });
+  await page.locator("#stop").click();
+  await expect(page.locator("#start")).toBeVisible();
+  expect(downloads).toEqual([]);
+  const legacy = await request.head("/models/offline.onnx");
+  expect(legacy.status()).toBe(404);
+  const response = await request.get(enhancedModel.path);
+  expect(response.status()).toBe(200);
+  const body = await response.body();
+  expect(body.byteLength).toBeLessThan(25 * 1024 * 1024);
+  expect(createHash("sha256").update(body).digest("hex")).toBe(
+    "ea37b9e09488018fdb1e6188d52655866871ad0fe1396e443b7ba0f70a60af7f",
+  );
 });

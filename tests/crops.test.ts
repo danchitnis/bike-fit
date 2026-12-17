@@ -59,3 +59,20 @@ it("limits capture to 20 samples per second and expires abandoned samples", () =
   c.due(14501);
   expect(s.crop.rgb.some(Boolean)).toBe(false);
 });
+it("rejects gapped turns before starting the model and waits for 30 usable seconds", () => {
+  const c = new Crops();
+  for (let i = 0; i < 60; i++) {
+    for (let j = 0; j < 10; j++) {
+      if (i === 0 && (j === 4 || j === 5)) continue;
+      c.add(sample(i * 500 + j * 50));
+    }
+    c.accept(turn((i + 1) * 500));
+  }
+  expect(c.turns).toHaveLength(59);
+  expect(c.eligible).toBe(false);
+  for (let i = 0; i < 10; i++) c.add(sample(30000 + i * 50));
+  c.accept(turn(30500));
+  expect(c.eligible).toBe(true);
+  c.clear();
+  expect(c.eligible).toBe(false);
+});

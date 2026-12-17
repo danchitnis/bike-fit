@@ -61,7 +61,16 @@ Both stages use four head and eight final-stage epochs, based on median validati
 
 ## Integrated Live Fit benchmark
 
-Astro stages the optional `training/offline-final/offline.onnx` at `public/models/offline.onnx` when available. Both locations are ignored by Git. For an existing verified export, place it at either path before starting Astro. Clean builds without the asset run Live Fit with enhancement disabled. The browser requests weights only for an eligible opted-in ride.
+The app serves the packed 11-bit export from `public/models/cycling-11bit-v1.onnx`. Astro copies it into `dist/models/` with the other static assets. No Python environment, model download service or training directory is needed to build. The full-precision training export stays outside the site. If upgrading an older workspace, move its generated `public/models/offline.onnx` outside `public/` before building. Without the packed asset the checkbox is disabled and Live fit still works.
+
+The browser loads enhanced weights from the same origin after an eligible opted-in ride. To test this production path, leave `POSE_PRECISION` unset and run the following with the public benchmark frames installed.
+
+```sh
+npm run build
+npm run test:e2e -- tests/realtime.bench.ts --project=chromium --project=webkit --project=firefox --workers=1 --grep=enhanced-installed
+```
+
+To reproduce the packed file from the final FP32 export, run `python3 training/quantize.py --final-only` with the pinned Python dependencies. The candidate is `.validation/quantization/packed11/offline.onnx`. The bundled v1 SHA-256 is `ea37b9e09488018fdb1e6188d52655866871ad0fe1396e443b7ba0f70a60af7f`. Use a new filename and update `src/enhanced-model.ts`, `public/_headers` and the release tests when changing weights. Keep each site asset under 25 MiB.
 
 For evaluation, stage the held-out exports using the offline refinement steps above. The loopback benchmark selects each clip's held-out fold. The separate `--grep=enhanced-installed` smoke test loads the installed all-data model, saves during processing and checks both versions after reload. The report excludes this test. Only the live camera uses MediaPipe. Run one serial browser project at a time.
 
@@ -74,3 +83,21 @@ python3 training/integrated.py .validation/enhanced
 For the local subset use `--project=chromium --project=webkit --project=firefox --workers=1 --grep=enhanced --grep-invert 'clean-([5-9]|1[0-9])-|installed|smoke-|shearX|shearY|corrected|decentered'`. Pass additional log directories as arguments to the report script when combining separate runs. Do not count the same browser and scenario twice.
 
 The test-only camera uses public frames and records timestamped joint coordinates and crop counts. The application never saves temporary crops. A completed test means the browser ran the protocol. Check the CSV for measurement eligibility, the duration actually used by each pass and per-joint errors.
+
+## Weight compression assessment
+
+Use the final export, the five offline fold exports and the public benchmark fixtures described above. Install NumPy and ONNX from the pinned requirements. Build the app first. Run from the repository root.
+
+```sh
+python3 training/quantize.py
+for precision in fp32 fp16 int8 mixed packed11; do
+  POSE_PRECISION=$precision node training/stills.mjs
+done
+python3 training/compare_precision.py
+for browser in chromium webkit firefox; do
+  POSE_BROWSER=$browser POSE_PRECISION=packed11 node training/stills.mjs --final
+done
+POSE_PRECISION=packed11 POSE_BENCH_OUTPUT=.validation/quantization/ride npm run test:e2e -- tests/realtime.bench.ts --project=chromium --workers=1 --grep=enhanced-installed
+```
+
+The exporter writes to `.validation/quantization/<variant>/`. Use `--final-only` to skip exporting the five evaluation folds. The loopback test server substitutes weights only in benchmark mode. The static production build stays unchanged. Chromium evaluates the single-pass worker on held-out frames. The final model checks exercise the all-data export and are excluded from accuracy metrics. See [paired metrics](results/precision.csv) and [interpretation](../MODEL_COMPARISON.md#weight-compression).

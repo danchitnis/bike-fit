@@ -1,3 +1,4 @@
+import { enhancedModel } from "./enhanced-model";
 import {
   enhance,
   cancelEnhancement,
@@ -617,7 +618,7 @@ function status(entry: Entry, fromHistory: boolean) {
       u?.message ??
         (liveSelected.has(entry)
           ? "Live measurements · MediaPipe"
-          : "Enhanced measurements · RTMPose"),
+          : "Enhanced measurements · " + (entry.enhanced?.model ?? "RTMPose")),
     );
 }
 function recordAnalysis(stats?: Stats, track?: PoseTrack, crops?: Crops) {
@@ -673,7 +674,7 @@ function recordAnalysis(stats?: Stats, track?: PoseTrack, crops?: Crops) {
         );
         entry.enhanced = {
           ...result,
-          model: "RTMPose Cycling offline v1",
+          model: enhancedModel.label,
           advice: refinedPlan.decisions[refinedPlan.first],
         };
         if (persisted.has(entry)) {

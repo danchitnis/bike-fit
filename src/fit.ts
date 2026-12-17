@@ -148,6 +148,7 @@ export const median = (a: number[]) => {
 };
 const span = (a: number[]) => Math.max(...a) - Math.min(...a);
 export const requiredMs = 30000,
+  requiredTurns = 10,
   warmupMs = 5000;
 export type Cycle = Record<
   | "min"
@@ -269,7 +270,7 @@ export function aggregate(cycles: Cycle[], remaining = 0) {
   const optional = (key: keyof Cycle) => covered(cycles.map((c) => c[key]));
   const rpm = count ? (60000 * count) / ms : undefined;
   const progress = { ms, count, rpm, warmupLeft: Math.max(0, remaining) };
-  if (ms < requiredMs || count < 10 || !rpm)
+  if (ms < requiredMs || count < requiredTurns || !rpm)
     return { ...progress, stats: undefined, unstable: false };
   const minima = cycles.map((c) => c.min);
   const centre = median(minima);

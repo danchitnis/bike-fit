@@ -1,5 +1,35 @@
 # Cycling pose comparison
 
+## Weight compression
+
+**Packed 11-bit weights gave the closest match to the original predictions under 25 MiB.** The final ONNX file is 25,973,290 bytes, leaving 241,110 bytes of headroom. Enhanced analysis now uses this export. Live tracking continues to use MediaPipe Full.
+
+| Stored weights | MiB | Median knee error | Median extension error | Knee predictions differing by >1° | Median worker time |
+|---|---:|---:|---:|---:|---:|
+| FP32 | 68.47 | 3.545° | 3.350° | 0 / 479 | 89.4 ms |
+| FP16 | 34.28 | 3.575° | 3.350° | 0 / 479 | 90.0 ms |
+| INT8 | 17.27 | 3.472° | 3.687° | 35 / 479 | 91.1 ms |
+| INT8 with FP16 head | 24.44 | 3.552° | 3.881° | 18 / 479 | 90.3 ms |
+| Packed 11-bit | 24.77 | 3.557° | 3.350° | 3 / 479 | 90.0 ms |
+
+All candidates store smaller weights and use floating-point inference. INT8 uses one scale per output channel. Mixed precision keeps the final convolution and matrix weights in FP16 and groups eligible convolution weights in blocks of 32. Packed 11-bit uses a signed high byte and three bit planes per group of 64 weights in large layers. Ordinary ONNX operations reconstruct the weights. Small or unaligned layers use FP16. Biases retain full precision. File savings do not imply lower peak memory or faster inference.
+
+The Chromium worker evaluated 480 public frames across five video-held-out folds with identical MediaPipe guides. Timing covers one image pass after model loading. Errors use visible annotations shared by all five variants. Knee extension uses the minimum knee angle in each of 36 complete, jointly observed revolutions. These are still-frame diagnostics. They use different sampling from the integrated ride benchmark below.
+
+Packed 11-bit preserved detection coverage for every joint. Median absolute error changes stayed below 0.06° for all joints. The knee median changed by +0.013° (paired 95% clip bootstrap interval −0.126° to +0.100°). The maximum extension median was unchanged (interval 0° to +0.371°), while its 95th percentile error moved from 8.83° to 9.15°. Individual knee predictions differed by up to 2.53°, and per-turn extension differed by up to 0.75°. These exploratory estimates reuse 20 clips to select the encoding. They cannot establish identical recommendations on new riders.
+
+The final 11-bit model detected knees in 20 of 20 compatibility images in each browser. The static production build also completed a 45-second virtual ride at 80 rpm in each browser with no model overrides. Saving while processing, reloading history and replaying both versions passed. Each run ended with zero retained image crops.
+
+| Browser | Enhanced ride duration | Time from live result to enhanced result |
+|---|---:|---:|
+| Chromium | 38.2 s | 69.1 s |
+| WebKit | 37.9 s | 60.1 s |
+| Firefox | 37.4 s | 71.2 s |
+
+These are single runs on a repeated public clip. They test compatibility and the complete ride workflow. They are excluded from accuracy estimates. No physical phone was tested.
+
+[All joint errors and prediction differences](training/results/precision.csv) · [Reproduction steps](training/README.md#weight-compression-assessment)
+
 ## Integrated Live and Enhanced analysis
 
 **Keep MediaPipe live and offer the single-pass cycling model after capture.** Of 20 clean rides in headed Chrome, 19 reached live analysis. Enhanced analysis completed on 18. The remaining live result stayed available. Failed rides are included in the completion counts and excluded from paired accuracy estimates.
@@ -18,7 +48,7 @@ Knee error improved 65% and extension error improved 57%. Both exceeded the 20% 
 
 Each ride replayed two annotated revolutions at a controlled cadence. Each refined prediction was paired with its original live frame, timestamp and anatomical side. For each joint we took the median error across repetitions of each labelled phase, then across phases and clips. We required 12 shared phases per clip. Frame errors include usable predictions even when a turn subsequently failed quality checks. Extension compares final averaged minima with the mean of the two annotated turn minima and requires 24 visible phases. This is a video-held-out estimate using fold-specific models. The installed all-data export has separate smoke tests and no independent score.
 
-All 88 integrated benchmark cases ran to completion across four browsers. A separate 45-second virtual ride in headed Chrome checked the installed export. Saving during processing produced one history entry with both versions available after reload. The static build includes the optional model when supplied locally. A fresh checkout requires [model setup](training/README.md#integrated-live-fit-benchmark) to enable Enhanced analysis.
+All 88 integrated benchmark cases ran to completion across four browsers. A separate 45-second virtual ride in headed Chrome checked the installed export. Saving during processing produced one history entry with both versions available after reload. This earlier benchmark used FP32. The [production model](training/README.md#integrated-live-fit-benchmark) uses packed weights.
 
 | Browser | Clean rides with enhanced results | Median post-processing | Median live fps |
 |---|---:|---:|---:|

@@ -21,7 +21,7 @@ Open the localhost URL Astro prints. For a phone, run `npm run build` and serve 
 4. Dismount when the screen turns green. Analysis opens automatically. Try one adjustment at a time.
 5. Choose **Save ride on device** before leaving. Reopen it in **History** to replay your tracked joints.
 
-**Enhanced analysis** is optional. Enable it before capture for a second, local pass on recent turns. Live results open immediately. Temporary rider images stay in RAM and are discarded as they are processed or on cancellation. Saved rides contain measurements and joint replay only. [Model setup and benchmarks](training/README.md#integrated-live-fit-benchmark).
+**Enhanced analysis** is optional. Enable it before capture for a second, local pass on recent turns. The browser loads the bundled 24.77 MiB RTMPose model only when enhancement starts after a qualifying capture. Cloudflare static asset headers allow browsers to reuse the versioned model for a year. Live results open immediately. Temporary rider images stay in RAM and are discarded as they are processed or on cancellation. Saved rides contain measurements and joint replay only. [Model setup and benchmarks](training/README.md#integrated-live-fit-benchmark).
 
 Open **Camera settings** in Live fit to select a webcam and see its active resolution and frame rate. Zoom, focus and exposure controls appear when the browser exposes them. On a Mac with Continuity Camera, use the macOS Video menu for framing and turn off Centre Stage before calibration.
 

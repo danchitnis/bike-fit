@@ -4,14 +4,13 @@ import {
   measureTurn,
   dist,
   median,
-  requiredMs,
   type Stats,
   type Cycle,
   type Frame,
 } from "./fit";
 import { appendTurn, type PoseTrack } from "./pose-track";
 import { extract } from "./model";
-import type { Crops, Sample } from "./crops";
+import { coversTurn, type Crops, type Sample } from "./crops";
 export type Analysis = { track: PoseTrack; stats: Stats };
 export type Update = {
   done: number;
@@ -59,8 +58,8 @@ export function enhance(
     update({ done, total, message, result });
   }
   cancel = () => finish("Enhancement cancelled. Temporary images cleared.");
-  if (store.turns.reduce((n, t) => n + t.duration, 0) < requiredMs)
-    return finish(insufficient);
+  // Never initialize the ONNX worker for a capture that cannot qualify.
+  if (!store.eligible) return finish(insufficient);
   function send() {
     const batch = store.turns[0];
     if (!batch) {
@@ -105,12 +104,7 @@ export function enhance(
         done++;
         if (!samples.length) {
           const begin = end - duration;
-          const gap = duration * 0.2;
-          if (
-            frames.length >= 8 &&
-            frames[0].t - begin <= gap &&
-            frames.every((f, i) => (frames[i + 1]?.t ?? end) - f.t <= gap)
-          ) {
+          if (coversTurn(frames, end, duration)) {
             const leg = median(frames.map((f) => dist(f.p.hip, f.p.knee)));
             const turn = measureTurn(frames, end, duration, leg * 0.45, leg);
             if (turn) {

@@ -15,5 +15,9 @@ for (const file of [
 ])
   cpSync("node_modules/onnxruntime-web/dist/" + file, "public/wasm/" + file);
 
-const offline = "training/offline-final/offline.onnx";
-if (existsSync(offline)) cpSync(offline, "public/models/offline.onnx");
+// Older builds staged an oversized FP32 copy here. Never ship both exports.
+if (existsSync("public/models/offline.onnx")) {
+  throw new Error(
+    "Move the legacy public/models/offline.onnx outside public/ before building. Enhanced analysis now uses the packed 11-bit model.",
+  );
+}

@@ -1,10 +1,23 @@
 import type { Crop } from "./refinement";
-import type { Cycle } from "./fit";
+import { requiredMs, requiredTurns, type Cycle } from "./fit";
 export type Sample = { crop: Crop; t: number; side: number };
 export type Batch = { end: number; duration: number; samples: Sample[] };
 export const cropBytes = 192 * 256 * 3;
 // Leave headroom for the worker's transient crop and normalization tensor.
 export const maxCrops = 840;
+// Missing timestamps cannot be recovered by re-running the detector.
+export function coversTurn(
+  samples: { t: number }[],
+  end: number,
+  duration: number,
+) {
+  const gap = duration * 0.2;
+  return (
+    samples.length >= 8 &&
+    samples[0].t - (end - duration) <= gap &&
+    samples.every((s, i) => (samples[i + 1]?.t ?? end) - s.t <= gap)
+  );
+}
 function wipe(samples: Sample[]) {
   for (const { crop } of samples) if (crop.rgb.byteLength) crop.rgb.fill(0);
   samples.length = 0;
@@ -17,6 +30,12 @@ export class Crops {
   get count() {
     return (
       this.pending.length + this.turns.reduce((n, b) => n + b.samples.length, 0)
+    );
+  }
+  get eligible() {
+    return (
+      this.turns.length >= requiredTurns &&
+      this.turns.reduce((ms, turn) => ms + turn.duration, 0) >= requiredMs
     );
   }
   due(t: number) {
@@ -43,7 +62,8 @@ export class Crops {
       if (s.t < end - duration - 0.001) s.crop.rgb.fill(0);
       else samples.push(s);
     }
-    if (samples.length >= 8) this.turns.push({ end, duration, samples });
+    if (coversTurn(samples, end, duration))
+      this.turns.push({ end, duration, samples });
     else wipe(samples);
   }
   seal() {
