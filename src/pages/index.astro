@@ -2,6 +2,22 @@
 import { existsSync } from "node:fs";
 import { enhancedModel } from "../enhanced-model";
 const hasEnhancement = existsSync("public" + enhancedModel.path);
+const title = "Bike Fit – Open-source webcam analysis and bike fit simulator";
+const description =
+  "Measure joint angles and cadence, replay your pose and simulate bike adjustments in your browser. Optional analysis uses a pose model fine-tuned for cycling.";
+const canonical = new URL("/", Astro.site).href;
+const image = new URL("/bike-fit.png", canonical).href;
+const imageAlt = "Bike Fit simulator showing a cyclist with tracked joints and measured angles.";
+const appSchema = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "Bike Fit",
+  url: canonical,
+  description,
+  image,
+  applicationCategory: "SportsApplication",
+  isAccessibleForFree: true,
+};
 import Profile from "../Profile.astro";
 import Player from "../Player.astro";
 import "@fontsource-variable/inter/index.css";
@@ -110,7 +126,25 @@ const refs = [
       )
     }
     <script is:inline src="/theme.js"></script>
-    <title>Bike Fit</title>
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={imageAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={image} />
+    <meta name="twitter:image:alt" content={imageAlt} />
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(appSchema)} />
   </head>
   <body>
     <svg style="display:none"

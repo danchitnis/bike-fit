@@ -5,6 +5,7 @@ cpSync("node_modules/@mediapipe/tasks-vision/wasm", "public/wasm", {
 });
 export default defineConfig({
   output: "static",
+  site: "https://bikefit.eelab.dev/",
   devToolbar: { enabled: false },
   vite: { worker: { format: "iife" } },
 });

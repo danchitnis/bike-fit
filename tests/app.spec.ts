@@ -277,10 +277,42 @@ test("real inference on a fake camera stream and track cleanup", async ({
   expect(bad).toEqual([]);
 });
 
+test("social previews and discovery use the public site", async ({ page }) => {
+  await page.goto("/");
+  const site = "https://bikefit.eelab.dev/";
+  await expect(page).toHaveTitle(/Bike Fit.*Open-source/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    site,
+  );
+  for (const tag of ['meta[property="og:image"]', 'meta[name="twitter:image"]'])
+    await expect(page.locator(tag)).toHaveAttribute(
+      "content",
+      site + "bike-fit.png",
+    );
+  const schema = await page
+    .locator('script[type="application/ld+json"]')
+    .innerText();
+  expect(JSON.parse(schema).url).toBe(site);
+  expect(
+    await page.evaluate(async () => {
+      const image = new Image();
+      image.src = "/bike-fit.png";
+      await image.decode();
+      return [image.naturalWidth, image.naturalHeight];
+    }),
+  ).toEqual([1200, 630]);
+  expect(await (await page.request.get("/robots.txt")).text()).toContain(
+    site + "sitemap.xml",
+  );
+  expect(await (await page.request.get("/sitemap.xml")).text()).toContain(
+    `<loc>${site}</loc>`,
+  );
+});
+
 test("theme follows the system and remembers overrides", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
-  await expect(page).toHaveTitle("Bike Fit");
   const root = page.locator("html"),
     menu = page.getByLabel("Theme");
   await expect(menu).toHaveValue("system");
